@@ -2,7 +2,7 @@
 
 ## [Unreleased]
 
-## [3.8.1] — 2026-11-28
+## [3.8.2] — 2026-11-28
 
 A `#` in a regexp or a character literal no longer breaks templates Slim renders, `super-slim format` takes negated conditions it used to refuse, and five lint rules give advice that holds.
 
@@ -373,8 +373,8 @@ renders what Slim 5 renders with `format: :html, sort_attrs: false`, byte for by
 - Ruby 3.3 or later, every Ruby still maintained, Rails 8.0 or 8.1 for the railtie, and strscan 3.1.1 or later,
   newer than the one Ruby 3.3 ships.
 
-[Unreleased]: https://github.com/levups/super-slim/compare/v3.8.1...HEAD
-[3.8.1]: https://github.com/levups/super-slim/compare/v3.8.0...v3.8.1
+[Unreleased]: https://github.com/levups/super-slim/compare/v3.8.2...HEAD
+[3.8.2]: https://github.com/levups/super-slim/compare/v3.8.0...v3.8.2
 [3.8.0]: https://github.com/levups/super-slim/compare/v3.7.0...v3.8.0
 [3.7.0]: https://github.com/levups/super-slim/compare/v3.6.3...v3.7.0
 [3.6.3]: https://github.com/levups/super-slim/compare/v3.6.2...v3.6.3
