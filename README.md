@@ -223,9 +223,10 @@ _card.html.slim:6: [ImageAlt] Describe the image with `alt`, or mark it decorati
 ```
 
 In GitHub Actions, these lines are followed by one annotation per offense, which GitHub shows on the pull
-request's changed lines. `--format json` prints one array of offenses, each with its path, line, column (where the
-line's content starts), rule, message and the link to the rule, for scripts and coding agents. `--format text`
-prints only the lines, `--format github` only the annotations.
+request's changed lines, up to its limit of 10 per step. `--format json` prints one array of offenses, each with its
+path, line, column (where the line's content starts, or where a syntax error stops the parser), rule, message and the
+link to the rule, for scripts and coding agents. `--format text` prints only the lines, as outside GitHub Actions,
+for a step that reads them; `--format github` prints only the annotations.
 
 The linter reads its settings from `.super-slim.yml`, in the directory you run it from. Its rules come from other
 linters, so most will look familiar:

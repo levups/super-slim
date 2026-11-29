@@ -60,27 +60,40 @@ class CLITest < Minitest::Test
       text = "./#{template_name(1)}:2: [TrailingWhitespace] #{message}\n"
       annotation = "::error file=#{template_name(1)},line=2,col=3,title=TrailingWhitespace::#{message}\n"
 
-      assert_equal [1, text + annotation], run_cli("lint", ".", env: {"GITHUB_ACTIONS" => "true"})
+      assert_equal [1, text + annotation], run_cli("lint", ".", environment: {"GITHUB_ACTIONS" => "true"})
       assert_equal [1, annotation], run_cli("lint", "--format", "github", ".")
-      assert_equal [1, text], run_cli("lint", "--format", "text", ".", env: {"GITHUB_ACTIONS" => "true"})
+      assert_equal [1, text], run_cli("lint", "--format", "text", ".", environment: {"GITHUB_ACTIONS" => "true"})
     end
   end
 
   def test_github_annotations_name_the_file_from_the_repository_root
     in_templates("p Hello\n") do
       File.write(template_name(1), "p Hello \n")
-      env = {"GITHUB_WORKSPACE" => File.dirname(Dir.pwd)}
+      environment = {"GITHUB_WORKSPACE" => File.dirname(Dir.pwd)}
 
-      _, output = run_cli("lint", "--format", "github", ".", env:)
+      _, output = run_cli("lint", "--format", "github", ".", environment:)
 
       assert_includes output, "::error file=#{File.basename(Dir.pwd)}/#{template_name(1)},line=1,"
+    end
+  end
+
+  def test_lint_names_templates_whose_path_reads_as_a_home_directory_or_a_workflow_command
+    in_templates("p Hello\n") do
+      FileUtils.mkdir("::stop-commands::x")
+      ["~draft.slim", "::stop-commands::x/a.slim"].each { File.write(_1, "p Hello \n") }
+
+      status, output = run_cli("lint", "~draft.slim", "::stop-commands::x/a.slim", environment: {"GITHUB_ACTIONS" => "true", "GITHUB_WORKSPACE" => Dir.pwd})
+
+      assert_equal 1, status
+      expected = ["./::stop-commands::x/a.slim:1:", "~draft.slim:1:", "::error file=%3A%3Astop-commands%3A%3Ax/a.slim,line=1,", "::error file=~draft.slim,line=1,"]
+      assert_equal expected, output.lines.map { |line| expected.find { line.start_with?(_1) } }
     end
   end
 
   def test_github_annotations_escape_what_would_end_a_property_or_the_message
     offense = SuperSlim::Linter::Offense.new("a,b:c.slim", 0, "Error", "50% done\r\nnext")
 
-    annotation = SuperSlim::CLI.new(env: {}).send(:github_annotation, offense)
+    annotation = SuperSlim::CLI.new(environment: {}).send(:github_annotation, offense)
 
     assert_equal "::error file=a%2Cb%3Ac.slim,title=Error::50%25 done%0D%0Anext", annotation
   end
@@ -97,7 +110,7 @@ class CLITest < Minitest::Test
   def test_lint_refuses_an_unknown_or_missing_format
     in_templates("p Hello\n") do
       [["--format", "xml"], ["--format"], ["--format="]].each do |option|
-        status, _, errors = run_cli_with_errors("lint", *option, ".")
+        status, _, errors = run_cli_with_errors("lint", ".", *option)
 
         assert_equal SuperSlim::CLI::EX_USAGE, status, option.join(" ")
         assert_match "--format takes one of text, json, github", errors
@@ -297,10 +310,10 @@ class CLITest < Minitest::Test
   end
 
   # An empty environment by default: CI sets GITHUB_ACTIONS, which changes what lint prints.
-  def run_cli_with_errors(*arguments, env: {})
+  def run_cli_with_errors(*arguments, environment: {})
     stdout, stderr = $stdout, $stderr
     $stdout, $stderr = StringIO.new, StringIO.new
-    status = SuperSlim::CLI.new(env:).call(arguments)
+    status = SuperSlim::CLI.new(environment:).call(arguments)
     [status, $stdout.string, $stderr.string]
   ensure
     $stdout, $stderr = stdout, stderr

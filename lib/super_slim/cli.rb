@@ -27,8 +27,8 @@ module SuperSlim
     GITHUB_PROPERTY_SPECIAL = Regexp.union(GITHUB_PROPERTY_ESCAPE_BY_CHARACTER.keys)
 
     # The environment says whether the linter runs in GitHub Actions, where it adds annotations to its text.
-    def initialize(env: ENV)
-      @env = env
+    def initialize(environment: ENV)
+      @environment = environment
     end
 
     def call(arguments)
@@ -77,7 +77,7 @@ module SuperSlim
 
     # In GitHub Actions, annotations follow the text, which the log would otherwise show as bare messages.
     def default_output_formats
-      (@env["GITHUB_ACTIONS"] == "true") ? %w[text github] : %w[text]
+      (@environment["GITHUB_ACTIONS"] == "true") ? %w[text github] : %w[text]
     end
 
     def lint(paths, configuration, output_formats)
@@ -96,14 +96,19 @@ module SuperSlim
         rule_names = Linter::Rules.all.to_set(&:rule_name)
         puts json_report(offenses, rule_names)
       else
-        offenses.each { |offense| puts printable("#{offense.path}:#{offense.lineno}: [#{offense.rule}] #{offense.message}") } if output_formats.include?("text")
+        offenses.each { |offense| puts printable("#{text_path(offense.path)}:#{offense.lineno}: [#{offense.rule}] #{offense.message}") } if output_formats.include?("text")
         offenses.each { puts github_annotation(_1) } if output_formats.include?("github")
         link_rules(offenses)
       end
       offenses.empty? ? 0 : 1
     end
 
-    # On stderr, so that stdout stays one offense per line for the tools that read it.
+    # A line that starts with `::` is a GitHub workflow command: `::stop-commands::` would swallow the annotations.
+    def text_path(path)
+      path.start_with?("::") ? "./#{path}" : path
+    end
+
+    # On stderr, so that stdout stays one line per offense (and annotation) for the tools that read it.
     def link_rules(offenses)
       $stdout.flush
       reported = offenses.to_set(&:rule)
@@ -129,12 +134,14 @@ module SuperSlim
     end
 
     # GitHub places an annotation by its path from the repository's root, which a step's working directory or the
-    # `./` of `lint .` would throw off.
+    # `./` of `lint .` would throw off. absolute_path, not expand_path: a template may be named `~draft.slim`.
     def annotation_path(path)
-      workspace = @env["GITHUB_WORKSPACE"]
-      absolute_path = File.expand_path(path)
-      return absolute_path.delete_prefix("#{workspace.chomp("/")}/") if workspace && absolute_path.start_with?("#{workspace.chomp("/")}/")
-
+      workspace = @environment["GITHUB_WORKSPACE"]
+      unless workspace.nil? || workspace.empty?
+        root = File.join(File.absolute_path(workspace), "")
+        absolute_path = File.absolute_path(path)
+        return absolute_path.delete_prefix(root) if absolute_path.start_with?(root)
+      end
       path.delete_prefix("./")
     end
 
