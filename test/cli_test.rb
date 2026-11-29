@@ -3,6 +3,7 @@
 require "minitest/autorun"
 require "stringio"
 require "fileutils"
+require "json"
 require "open3"
 require "tmpdir"
 require "super_slim/cli"
@@ -34,6 +35,91 @@ class CLITest < Minitest::Test
 
   def test_lint_passes_clean_templates
     in_templates("p Hello\n") { assert_equal [0, ""], run_cli("lint", ".") }
+  end
+
+  def test_lint_reports_offenses_as_json_with_their_column_and_link
+    in_templates("p Hello\n") do
+      File.write(template_name(1), "ul\n  li Home \n")
+
+      [["--format", "json"], ["--format=json"], ["--format", "text", "--format", "json"]].each do |option|
+        status, output, errors = run_cli_with_errors("lint", *option, ".")
+
+        assert_equal 1, status
+        assert_equal "", errors
+        expected = {"path" => "./#{template_name(1)}", "line" => 2, "column" => 3, "rule" => "TrailingWhitespace",
+                    "url" => "https://levups.github.io/super-slim/tools.html#TrailingWhitespace"}
+        assert_equal [expected], JSON.parse(output).map { _1.except("message") }
+      end
+    end
+  end
+
+  def test_lint_adds_github_annotations_to_its_text_in_github_actions
+    in_templates("p Hello\n") do
+      File.write(template_name(1), "ul\n  li Home \n")
+      message = "Trailing whitespace renders: write it with `'` or `>` instead"
+      text = "./#{template_name(1)}:2: [TrailingWhitespace] #{message}\n"
+      annotation = "::error file=#{template_name(1)},line=2,col=3,title=TrailingWhitespace::#{message}\n"
+
+      assert_equal [1, text + annotation], run_cli("lint", ".", environment: {"GITHUB_ACTIONS" => "true"})
+      assert_equal [1, annotation], run_cli("lint", "--format", "github", ".")
+      assert_equal [1, text], run_cli("lint", "--format", "text", ".", environment: {"GITHUB_ACTIONS" => "true"})
+    end
+  end
+
+  def test_github_annotations_name_the_file_from_the_repository_root
+    in_templates("p Hello\n") do
+      File.write(template_name(1), "p Hello \n")
+      environment = {"GITHUB_WORKSPACE" => File.dirname(Dir.pwd)}
+
+      _, output = run_cli("lint", "--format", "github", ".", environment:)
+
+      assert_includes output, "::error file=#{File.basename(Dir.pwd)}/#{template_name(1)},line=1,"
+    end
+  end
+
+  def test_lint_names_templates_whose_path_reads_as_a_home_directory_or_a_workflow_command
+    in_templates("p Hello\n") do
+      FileUtils.mkdir("::stop-commands::x")
+      ["~draft.slim", "::stop-commands::x/a.slim"].each { File.write(_1, "p Hello \n") }
+
+      status, output = run_cli("lint", "~draft.slim", "::stop-commands::x/a.slim", environment: {"GITHUB_ACTIONS" => "true", "GITHUB_WORKSPACE" => Dir.pwd})
+
+      assert_equal 1, status
+      expected = ["./::stop-commands::x/a.slim:1:", "./~draft.slim:1:", "::error file=%3A%3Astop-commands%3A%3Ax/a.slim,line=1,", "::error file=~draft.slim,line=1,"]
+      assert_equal expected, output.lines.map { |line| expected.find { line.start_with?(_1) } }
+    end
+  end
+
+  def test_lint_keeps_a_path_with_spaces_before_colons_from_reading_as_a_workflow_command
+    assert_equal "./ ::stop-commands::x.slim", SuperSlim::CLI.new(environment: {}).send(:text_path, " ::stop-commands::x.slim")
+  end
+
+  def test_github_annotations_escape_what_would_end_a_property_or_the_message
+    offense = SuperSlim::Linter::Offense.new("a,b:c.slim", 0, "Error", "50% done\r\nnext")
+
+    annotation = SuperSlim::CLI.new(environment: {}).send(:github_annotation, offense)
+
+    assert_equal "::error file=a%2Cb%3Ac.slim,title=Error::50%25 done%0D%0Anext", annotation
+  end
+
+  def test_lint_reports_a_syntax_error_at_its_column
+    in_templates("p Hello\n") do
+      File.write(template_name(1), "p(\n")
+      report = JSON.parse(run_cli("lint", "--format", "json", ".").last)
+
+      assert_equal [{"line" => 1, "column" => 3, "rule" => "Syntax"}], report.map { _1.slice("line", "column", "rule") }
+    end
+  end
+
+  def test_lint_refuses_an_unknown_or_missing_format
+    in_templates("p Hello\n") do
+      [["--format", "xml"], ["--format"], ["--format="]].each do |option|
+        status, _, errors = run_cli_with_errors("lint", ".", *option)
+
+        assert_equal SuperSlim::CLI::EX_USAGE, status, option.join(" ")
+        assert_match "--format takes one of text, json, github", errors
+      end
+    end
   end
 
   def test_fmt_check_lists_templates_to_reformat_without_writing_them
@@ -223,14 +309,15 @@ class CLITest < Minitest::Test
     end
   end
 
-  def run_cli(*arguments)
-    run_cli_with_errors(*arguments).first(2)
+  def run_cli(*arguments, **options)
+    run_cli_with_errors(*arguments, **options).first(2)
   end
 
-  def run_cli_with_errors(*arguments)
+  # An empty environment by default: CI sets GITHUB_ACTIONS, which changes what lint prints.
+  def run_cli_with_errors(*arguments, environment: {})
     stdout, stderr = $stdout, $stderr
     $stdout, $stderr = StringIO.new, StringIO.new
-    status = SuperSlim::CLI.new.call(arguments)
+    status = SuperSlim::CLI.new(environment:).call(arguments)
     [status, $stdout.string, $stderr.string]
   ensure
     $stdout, $stderr = stdout, stderr

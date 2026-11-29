@@ -6,7 +6,13 @@ require_relative "../super_slim"
 
 module SuperSlim
   class Linter
-    Offense = Data.define(:path, :lineno, :rule, :message)
+    # The column counts from 1. The rules report lines, not spans: their column is where the line's content starts; a
+    # syntax error's is where the parser stopped.
+    Offense = Data.define(:path, :lineno, :rule, :message, :column) do
+      def initialize(path:, lineno:, rule:, message:, column: nil)
+        super
+      end
+    end
 
     # What the rules ask of a node's ancestors, worked out as the tree is walked: a list of them, copied at each
     # level, made linting quadratic in the depth of the tree.
@@ -175,16 +181,22 @@ module SuperSlim
       lines = Parser.split_lines(source)
       document = Document.new(path:, lines:, nodes:, outline: parser.outline, line_by_node: parser.line_by_node,
         visits:, tag_visits: visits.select { |node,| node.is_a?(AST::Tag) })
-      relative_path = File.expand_path(path).delete_prefix(@root)
+      relative_path = File.absolute_path(path).delete_prefix(@root)
       offenses = @rules.select { _1.applies_to?(relative_path) }.flat_map { _1.offenses(document, source) }
       disabled_rules_by_lineno, directive_offenses = disable_directives(document, source)
       # The layout rules ask for what `super-slim format` would do, which format off turns down.
       Parser.unformatted_linenos(lines, parser.outline).each { disabled_rules_by_lineno[_1].concat(LAYOUT_RULE_NAMES) }
       offenses = offenses.reject { disabled_rules_by_lineno.fetch(_1.lineno, []).include?(_1.rule) } + directive_offenses
       # sort_by is not stable: the index keeps offenses of one line in rule order.
-      offenses.each_with_index.sort_by { |offense, index| [offense.lineno.to_i, index] }.map(&:first)
+      # A blank line, or one past the last, has no content: column 1.
+      offenses.each_with_index.sort_by { |offense, index| [offense.lineno.to_i, index] }.map do |offense,|
+        next offense unless offense.lineno&.positive?
+
+        offense.with(column: (lines[offense.lineno - 1]&.index(/\S/) || 0) + 1)
+      end
     rescue SyntaxError => exception
-      [Offense.new(path, exception.lineno, "Syntax", exception.error)]
+      # The parser counts columns from 0.
+      [Offense.new(path, exception.lineno, "Syntax", exception.error, exception.column + 1)]
     end
 
     private
