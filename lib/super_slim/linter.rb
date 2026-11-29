@@ -192,7 +192,7 @@ module SuperSlim
         offense.lineno&.positive? ? offense.with(column: content_column(lines[offense.lineno - 1])) : offense
       end
     rescue SyntaxError => exception
-      [Offense.new(path, exception.lineno, "Syntax", exception.error, content_column(Parser.split_lines(source)[exception.lineno - 1]))]
+      [Offense.new(path, exception.lineno, "Syntax", exception.error, content_column(Parser.split_lines(source.scrub)[exception.lineno - 1]))]
     end
 
     private
