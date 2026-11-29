@@ -57,6 +57,9 @@ class HostileTemplatesTest < Minitest::Test
       assert_equal "Invalid UTF-8", exception.error
     end
     assert_equal [[2, "Syntax"]], SuperSlim::Linter.new.call("t.slim", "p ok\np \xFF\n").map { [_1.lineno, _1.rule] }
+    ["p ok\n  p caf\xE9\n".b, "p ok\n  p caf\xE9\n".dup.force_encoding(Encoding::ISO_8859_1)].each do |source|
+      assert_equal [[2, 3, "Syntax"]], SuperSlim::Linter.new.call("t.slim", source).map { [_1.lineno, _1.column, _1.rule] }
+    end
   end
 
   def test_an_error_on_a_line_of_nul_bytes_points_at_its_start

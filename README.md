@@ -225,7 +225,7 @@ _card.html.slim:6: [ImageAlt] Describe the image with `alt`, or mark it decorati
 In GitHub Actions, these lines are followed by one annotation per offense, which GitHub shows on the pull
 request's changed lines, up to its limit of 10 per step. `--format json` prints one array of offenses, each with its
 path, line, column (where the line's content starts), rule, message and the link to the rule, for scripts and coding
-agents. The link is `null` for a syntax error or a misplaced `disable` comment, and the line and column too for a
+agents. The link is `null` for a syntax error or a `disable` comment that silences nothing, and the line and column too for a
 template that broke the linter. `--format text` prints only the lines, as outside GitHub Actions,
 for a step that reads them; `--format github` prints only the annotations.
 

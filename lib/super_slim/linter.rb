@@ -166,7 +166,7 @@ module SuperSlim
 
     # include: and exclude: globs match paths relative to `root`, the directory of .super-slim.yml.
     def initialize(options_by_rule_name = {}, root = Dir.pwd)
-      @root = File.join(File.absolute_path(root), "") # absolute_path: a leading `~` names a file, as in `call`
+      @root = File.join(File.expand_path(root), "")
       @rules = Rules.all.filter_map do |rule_class|
         options = rule_class::DEFAULTS.merge(options_by_rule_name.fetch(rule_class.rule_name, {}).transform_keys(&:to_sym))
         options = with_preset(rule_class.rule_name, options) if options[:preset]
@@ -189,17 +189,26 @@ module SuperSlim
       offenses = offenses.reject { disabled_rules_by_lineno.fetch(_1.lineno, []).include?(_1.rule) } + directive_offenses
       # sort_by is not stable: the index keeps offenses of one line in rule order.
       offenses.each_with_index.sort_by { |offense, index| [offense.lineno.to_i, index] }.map do |offense,|
-        offense.lineno&.positive? ? offense.with(column: content_column(lines[offense.lineno - 1])) : offense
+        offense.lineno&.positive? ? offense.with(column: content_column(lines[offense.lineno - 1], offense.lineno)) : offense
       end
     rescue SyntaxError => exception
-      [Offense.new(path, exception.lineno, "Syntax", exception.error, content_column(Parser.split_lines(source.scrub)[exception.lineno - 1]))]
+      # In bytes: the source may not be valid in its encoding, which is what the error can be about.
+      line = source.b.split("\n", -1)[exception.lineno - 1] if exception.lineno&.positive?
+      [Offense.new(path, exception.lineno, "Syntax", exception.error, content_column(line, exception.lineno))]
     end
 
     private
 
-    # A blank line, or one past the last, has no content: column 1. A byte order mark is no column at all.
-    def content_column(line)
-      (line&.delete_prefix("﻿")&.index(/\S/) || 0) + 1
+    BYTE_ORDER_MARK = "\xEF\xBB\xBF".b
+
+    # A blank line, or one past the last, has no content: column 1. The byte order mark that opens a template is no
+    # column at all. Counted in bytes, whatever the source's encoding: only ASCII spaces come before the content.
+    def content_column(line, lineno)
+      return 1 unless line
+
+      line = line.b
+      line = line.delete_prefix(BYTE_ORDER_MARK) if lineno == 1
+      (line.index(/\S/n) || 0) + 1
     end
 
     # `/ super-slim:disable Rule, OtherRule` silences those rules on the next line of the template's structure, comments
