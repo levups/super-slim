@@ -149,7 +149,8 @@ def command_timing(name, *command)
   {name:, milliseconds: (wall_seconds * 1000).round, cpu_milliseconds: (cpu_seconds * 1000).round}
 end
 
-slim_lint = Bundler.with_unbundled_env { `command -v slim-lint`.strip } if defined?(Bundler)
+# Through sh: `command` is a shell builtin, with no executable of that name on Linux.
+slim_lint = Bundler.with_unbundled_env { IO.popen(["sh", "-c", "command -v slim-lint"], &:read).strip } if defined?(Bundler)
 if File.directory?(PUBLIC_CORPUS_DIRECTORY)
   super_slim = [RbConfig.ruby, "--yjit", File.expand_path("../exe/super-slim", __dir__)]
   tools = [
