@@ -133,7 +133,7 @@ super-slim format <span class="nt">--check</span> <span class="o">[</span>PATHâ€
 <span class="pi">-</span> <span class="na">run</span><span class="pi">:</span> <span class="s">bundle exec super-slim format --check app</span>
 <span class="pi">-</span> <span class="na">run</span><span class="pi">:</span> <span class="s">bundle exec super-slim lint app</span>
 <span class="pi">-</span> <span class="na">run</span><span class="pi">:</span> <span class="s">bundle exec rubocop -c .rubocop-slim.yml app</span></code></pre>
-      <p>Both print one line per file or offense, <code>path:line: [Rule] message</code> for the linter, and exit 0 when there is nothing to report, 1 otherwise, 64 on a usage error. In GitHub Actions, the linter writes its offenses as annotations, shown on the pull request&rsquo;s changed lines. <code>--format json</code> prints them as one array (path, line, column where the line&rsquo;s content starts, rule, message, link to the rule), and <code>--format text</code> or <code>--format github</code> chooses the other two anywhere.</p>
+      <p>Both print one line per file or offense, <code>path:line: [Rule] message</code> for the linter, and exit 0 when there is nothing to report, 1 otherwise, 64 on a usage error. In GitHub Actions, the linter follows its lines with one annotation per offense, shown on the pull request&rsquo;s changed lines. <code>--format json</code> prints the offenses as one array (path, line, column where the line&rsquo;s content starts, rule, message, link to the rule), <code>--format text</code> only the lines, <code>--format github</code> only the annotations.</p>
     </div>
   </section>
 

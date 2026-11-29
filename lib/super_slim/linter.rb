@@ -8,7 +8,9 @@ module SuperSlim
   class Linter
     # The column is where the reported line's content starts, counted from 1: the rules report lines, not spans.
     Offense = Data.define(:path, :lineno, :rule, :message, :column) do
-      def initialize(path:, lineno:, rule:, message:, column: nil) = super
+      def initialize(path:, lineno:, rule:, message:, column: nil)
+        super
+      end
     end
 
     # What the rules ask of a node's ancestors, worked out as the tree is walked: a list of them, copied at each
@@ -185,12 +187,15 @@ module SuperSlim
       Parser.unformatted_linenos(lines, parser.outline).each { disabled_rules_by_lineno[_1].concat(LAYOUT_RULE_NAMES) }
       offenses = offenses.reject { disabled_rules_by_lineno.fetch(_1.lineno, []).include?(_1.rule) } + directive_offenses
       # sort_by is not stable: the index keeps offenses of one line in rule order.
+      # A blank line, or one past the last, has no content: column 1.
       offenses.each_with_index.sort_by { |offense, index| [offense.lineno.to_i, index] }.map do |offense,|
-        line = lines[offense.lineno - 1] if offense.lineno&.positive?
-        line ? offense.with(column: (line =~ /\S/ || line.size) + 1) : offense
+        next offense unless offense.lineno&.positive?
+
+        offense.with(column: (lines[offense.lineno - 1]&.index(/\S/) || 0) + 1)
       end
     rescue SyntaxError => exception
-      [Offense.new(path, exception.lineno, "Syntax", exception.error)]
+      # The parser counts columns from 0.
+      [Offense.new(path, exception.lineno, "Syntax", exception.error, exception.column&.+(1))]
     end
 
     private

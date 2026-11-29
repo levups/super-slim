@@ -21,10 +21,12 @@ module SuperSlim
     # File names and template text reach the terminal and CI logs, where escapes and a `::` line are commands.
     CONTROL_CHARACTER = /[\x00-\x08\x0a-\x1f\x7f]/
     # What a GitHub workflow command reads as the end of its message, or of one of its properties.
-    GITHUB_DATA_ESCAPES = {"%" => "%25", "\r" => "%0D", "\n" => "%0A"}.freeze
-    GITHUB_PROPERTY_ESCAPES = GITHUB_DATA_ESCAPES.merge(":" => "%3A", "," => "%2C").freeze
+    GITHUB_DATA_ESCAPE_BY_CHARACTER = {"%" => "%25", "\r" => "%0D", "\n" => "%0A"}.freeze
+    GITHUB_PROPERTY_ESCAPE_BY_CHARACTER = GITHUB_DATA_ESCAPE_BY_CHARACTER.merge(":" => "%3A", "," => "%2C").freeze
+    GITHUB_DATA_SPECIAL = Regexp.union(GITHUB_DATA_ESCAPE_BY_CHARACTER.keys)
+    GITHUB_PROPERTY_SPECIAL = Regexp.union(GITHUB_PROPERTY_ESCAPE_BY_CHARACTER.keys)
 
-    # The environment says whether the linter runs in GitHub Actions, where it writes annotations by default.
+    # The environment says whether the linter runs in GitHub Actions, where it adds annotations to its text.
     def initialize(env: ENV)
       @env = env
     end
@@ -47,7 +49,7 @@ module SuperSlim
       end
       SuperSlim.tailwind_classes = configuration["tailwind_classes"] if configuration.key?("tailwind_classes")
       case command
-      when "lint" then lint(arguments, configuration, output_format || ((@env["GITHUB_ACTIONS"] == "true") ? "github" : "text"))
+      when "lint" then lint(arguments, configuration, output_format ? [output_format] : default_output_formats)
       when "format", "fmt" then format(arguments, configuration["format"] || configuration.fetch("fmt", {}))
       when "version", "--version" then puts(VERSION) || 0
       else warn(USAGE) || EX_USAGE
@@ -56,19 +58,29 @@ module SuperSlim
 
     private
 
-    # `--format json` or `--format=json`: the format, nil when there is none, false when its value is missing or
-    # unknown; then the other arguments.
+    # `--format json` or `--format=json`, the last one winning: the format, nil when there is none, false when a value
+    # is missing or unknown; then the other arguments.
     def extract_output_format(arguments)
-      index = arguments.index { _1 == "--format" || _1.start_with?("--format=") }
-      return [nil, arguments] unless index
-
+      output_format = nil
+      remaining = []
       arguments = arguments.dup
-      option = arguments.delete_at(index)
-      value = option.include?("=") ? option.split("=", 2).last : arguments.delete_at(index)
-      [OUTPUT_FORMATS.include?(value) && value, arguments]
+      while (argument = arguments.shift)
+        next remaining << argument unless argument == "--format" || argument.start_with?("--format=")
+
+        value = argument.include?("=") ? argument.split("=", 2).last : arguments.shift
+        return [false, remaining] unless OUTPUT_FORMATS.include?(value)
+
+        output_format = value
+      end
+      [output_format, remaining]
     end
 
-    def lint(paths, configuration, output_format)
+    # In GitHub Actions, annotations follow the text, which the log would otherwise show as bare messages.
+    def default_output_formats
+      (@env["GITHUB_ACTIONS"] == "true") ? %w[text github] : %w[text]
+    end
+
+    def lint(paths, configuration, output_formats)
       begin
         linter = Linter.new(configuration.fetch("linters", {}))
       rescue Error => exception
@@ -80,12 +92,14 @@ module SuperSlim
       rescue StandardError, SystemStackError => exception
         [Linter::Offense.new(path, 0, "Error", "#{exception.class}: #{exception.message.lines.first&.strip}")]
       end.flatten
-      case output_format
-      when "json" then puts json_report(offenses)
-      when "github" then offenses.each { puts github_annotation(_1) }
-      else offenses.each { |offense| puts printable("#{offense.path}:#{offense.lineno}: [#{offense.rule}] #{offense.message}") }
+      if output_formats == ["json"]
+        rule_names = Linter::Rules.all.to_set(&:rule_name)
+        puts json_report(offenses, rule_names)
+      else
+        offenses.each { |offense| puts printable("#{offense.path}:#{offense.lineno}: [#{offense.rule}] #{offense.message}") } if output_formats.include?("text")
+        offenses.each { puts github_annotation(_1) } if output_formats.include?("github")
+        link_rules(offenses)
       end
-      link_rules(offenses) unless output_format == "json"
       offenses.empty? ? 0 : 1
     end
 
@@ -93,30 +107,35 @@ module SuperSlim
     def link_rules(offenses)
       $stdout.flush
       reported = offenses.to_set(&:rule)
-      Linter::Rules.all.each { |rule| warn("#{rule.rule_name}: #{rule_url(rule.rule_name)}") if reported.include?(rule.rule_name) }
+      Linter::Rules.all.each { |rule| warn("#{rule.rule_name}: #{Linter::RULES_URL}##{rule.rule_name}") if reported.include?(rule.rule_name) }
     end
 
-    def rule_url(rule_name)
-      "#{Linter::RULES_URL}##{rule_name}" if Linter::Rules.all.any? { _1.rule_name == rule_name }
-    end
-
-    def json_report(offenses)
+    # A line 0 (a template that broke the linter) has no line to open: null.
+    def json_report(offenses, rule_names)
       require "json"
       JSON.generate(offenses.map do |offense|
-        {path: offense.path, line: offense.lineno, column: offense.column, rule: offense.rule, message: offense.message,
-         url: rule_url(offense.rule)}
+        {path: offense.path.scrub, line: offense.lineno&.nonzero?, column: offense.column, rule: offense.rule,
+         message: offense.message.scrub, url: ("#{Linter::RULES_URL}##{offense.rule}" if rule_names.include?(offense.rule))}
       end)
     end
 
     # https://docs.github.com/en/actions/reference/workflows-and-actions/workflow-commands
     def github_annotation(offense)
-      properties = {file: offense.path, line: offense.lineno&.nonzero?, col: offense.column, title: offense.rule}
-      properties = properties.filter_map { |name, value| "#{name}=#{github_escape(value.to_s, GITHUB_PROPERTY_ESCAPES)}" if value }
-      printable("::error #{properties.join(",")}::#{github_escape(offense.message, GITHUB_DATA_ESCAPES)}")
+      properties = {file: annotation_path(offense.path), line: offense.lineno&.nonzero?, col: offense.column, title: offense.rule}
+      properties = properties.filter_map do |name, value|
+        "#{name}=#{value.to_s.scrub.gsub(GITHUB_PROPERTY_SPECIAL, GITHUB_PROPERTY_ESCAPE_BY_CHARACTER)}" if value
+      end
+      printable("::error #{properties.join(",")}::#{offense.message.scrub.gsub(GITHUB_DATA_SPECIAL, GITHUB_DATA_ESCAPE_BY_CHARACTER)}")
     end
 
-    def github_escape(text, escapes)
-      text.gsub(Regexp.union(escapes.keys), escapes)
+    # GitHub places an annotation by its path from the repository's root, which a step's working directory or the
+    # `./` of `lint .` would throw off.
+    def annotation_path(path)
+      workspace = @env["GITHUB_WORKSPACE"]
+      absolute_path = File.expand_path(path)
+      return absolute_path.delete_prefix("#{workspace.chomp("/")}/") if workspace && absolute_path.start_with?("#{workspace.chomp("/")}/")
+
+      path.delete_prefix("./")
     end
 
     def format(arguments, options)
@@ -171,7 +190,7 @@ module SuperSlim
     end
 
     def printable(text)
-      text.gsub(CONTROL_CHARACTER) { |character| character.inspect[1...-1] }
+      text.scrub.gsub(CONTROL_CHARACTER) { |character| character.inspect[1...-1] }
     end
   end
 end
