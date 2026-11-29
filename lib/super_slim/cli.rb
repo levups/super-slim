@@ -103,9 +103,10 @@ module SuperSlim
       offenses.empty? ? 0 : 1
     end
 
-    # A line that starts with `::` is a GitHub workflow command: `::stop-commands::` would swallow the annotations.
+    # A line that starts with `::`, spaces aside, is a GitHub workflow command: `::stop-commands::` would swallow the
+    # annotations.
     def text_path(path)
-      path.start_with?("::") ? "./#{path}" : path
+      path.lstrip.start_with?("::") ? "./#{path}" : path
     end
 
     # On stderr, so that stdout stays one line per offense (and annotation) for the tools that read it.

@@ -90,6 +90,10 @@ class CLITest < Minitest::Test
     end
   end
 
+  def test_lint_keeps_a_path_with_spaces_before_colons_from_reading_as_a_workflow_command
+    assert_equal "./ ::stop-commands::x.slim", SuperSlim::CLI.new(environment: {}).send(:text_path, " ::stop-commands::x.slim")
+  end
+
   def test_github_annotations_escape_what_would_end_a_property_or_the_message
     offense = SuperSlim::Linter::Offense.new("a,b:c.slim", 0, "Error", "50% done\r\nnext")
 
