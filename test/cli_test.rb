@@ -85,7 +85,7 @@ class CLITest < Minitest::Test
       status, output = run_cli("lint", "~draft.slim", "::stop-commands::x/a.slim", environment: {"GITHUB_ACTIONS" => "true", "GITHUB_WORKSPACE" => Dir.pwd})
 
       assert_equal 1, status
-      expected = ["./::stop-commands::x/a.slim:1:", "~draft.slim:1:", "::error file=%3A%3Astop-commands%3A%3Ax/a.slim,line=1,", "::error file=~draft.slim,line=1,"]
+      expected = ["./::stop-commands::x/a.slim:1:", "./~draft.slim:1:", "::error file=%3A%3Astop-commands%3A%3Ax/a.slim,line=1,", "::error file=~draft.slim,line=1,"]
       assert_equal expected, output.lines.map { |line| expected.find { line.start_with?(_1) } }
     end
   end
