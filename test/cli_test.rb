@@ -77,6 +77,46 @@ class CLITest < Minitest::Test
     end
   end
 
+  def test_github_annotations_name_the_file_from_a_workspace_reached_through_a_symlink
+    in_templates("p Hello\n") do
+      FileUtils.mkdir("app")
+      File.write("app/card.slim", "p Hello \n")
+      Dir.mktmpdir do |links|
+        workspace = File.join(links, "workspace")
+        File.symlink(Dir.pwd, workspace)
+
+        Dir.chdir("app") do
+          _, output = run_cli("lint", "--format", "github", "card.slim", environment: {"GITHUB_WORKSPACE" => workspace})
+
+          assert_includes output, "::error file=app/card.slim,line=1,"
+        end
+      end
+    end
+  end
+
+  def test_no_output_line_carries_a_github_command_from_a_template
+    in_templates("p Hello\n") do
+      File.write(template_name(1), "/ super-slim:disable ##[stop-commands]token\np Hello\n")
+
+      [["--format", "text"], ["--format", "github"], ["--format", "json"]].each do |option|
+        _, output = run_cli("lint", *option, ".")
+
+        refute_includes output, "##[", option.join(" ")
+        assert_includes output, "stop-commands", option.join(" ")
+      end
+      assert_equal "##[stop-commands]token", JSON.parse(run_cli("lint", "--format", "json", ".").last).first["message"][/##\[[^\s`]+/]
+    end
+  end
+
+  def test_format_names_templates_whose_path_reads_as_a_workflow_command
+    in_templates("p Hello\n") do
+      FileUtils.mkdir("::stop-commands::x")
+      File.write("::stop-commands::x/a.slim", "ul\n   li Home\n")
+
+      assert_equal [1, "./::stop-commands::x/a.slim\n"], run_cli("format", "--check", "::stop-commands::x/a.slim")
+    end
+  end
+
   def test_lint_names_templates_whose_path_reads_as_a_home_directory_or_a_workflow_command
     in_templates("p Hello\n") do
       FileUtils.mkdir("::stop-commands::x")
@@ -102,12 +142,14 @@ class CLITest < Minitest::Test
     assert_equal "::error file=a%2Cb%3Ac.slim,title=Error::50%25 done%0D%0Anext", annotation
   end
 
-  def test_lint_reports_a_syntax_error_at_its_column
+  def test_lint_gives_every_offense_the_column_where_its_line_starts
     in_templates("p Hello\n") do
-      File.write(template_name(1), "p(\n")
+      File.write(template_name(1), "div\n  markdown(=b): Hello world and more text here\n")
+      File.write(template_name(2), "﻿  p Hello \n")
       report = JSON.parse(run_cli("lint", "--format", "json", ".").last)
 
-      assert_equal [{"line" => 1, "column" => 3, "rule" => "Syntax"}], report.map { _1.slice("line", "column", "rule") }
+      expected = [{"line" => 2, "column" => 3, "rule" => "Syntax"}, {"line" => 1, "column" => 3, "rule" => "TrailingWhitespace"}]
+      assert_equal expected, report.map { _1.slice("line", "column", "rule") }.reject { _1["rule"] == "Indentation" }
     end
   end
 

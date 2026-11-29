@@ -6,8 +6,8 @@ require_relative "../super_slim"
 
 module SuperSlim
   class Linter
-    # The column counts from 1. The rules report lines, not spans: their column is where the line's content starts; a
-    # syntax error's is where the parser stopped.
+    # The column counts from 1. Offenses report lines, not spans: their column is where the line's content starts. The
+    # parser's own column for a syntax error is not exact inside an embedded engine's attributes.
     Offense = Data.define(:path, :lineno, :rule, :message, :column) do
       def initialize(path:, lineno:, rule:, message:, column: nil)
         super
@@ -166,7 +166,7 @@ module SuperSlim
 
     # include: and exclude: globs match paths relative to `root`, the directory of .super-slim.yml.
     def initialize(options_by_rule_name = {}, root = Dir.pwd)
-      @root = File.join(File.expand_path(root), "")
+      @root = File.join(File.absolute_path(root), "") # absolute_path: a leading `~` names a file, as in `call`
       @rules = Rules.all.filter_map do |rule_class|
         options = rule_class::DEFAULTS.merge(options_by_rule_name.fetch(rule_class.rule_name, {}).transform_keys(&:to_sym))
         options = with_preset(rule_class.rule_name, options) if options[:preset]
@@ -188,18 +188,19 @@ module SuperSlim
       Parser.unformatted_linenos(lines, parser.outline).each { disabled_rules_by_lineno[_1].concat(LAYOUT_RULE_NAMES) }
       offenses = offenses.reject { disabled_rules_by_lineno.fetch(_1.lineno, []).include?(_1.rule) } + directive_offenses
       # sort_by is not stable: the index keeps offenses of one line in rule order.
-      # A blank line, or one past the last, has no content: column 1.
       offenses.each_with_index.sort_by { |offense, index| [offense.lineno.to_i, index] }.map do |offense,|
-        next offense unless offense.lineno&.positive?
-
-        offense.with(column: (lines[offense.lineno - 1]&.index(/\S/) || 0) + 1)
+        offense.lineno&.positive? ? offense.with(column: content_column(lines[offense.lineno - 1])) : offense
       end
     rescue SyntaxError => exception
-      # The parser counts columns from 0.
-      [Offense.new(path, exception.lineno, "Syntax", exception.error, exception.column + 1)]
+      [Offense.new(path, exception.lineno, "Syntax", exception.error, content_column(Parser.split_lines(source)[exception.lineno - 1]))]
     end
 
     private
+
+    # A blank line, or one past the last, has no content: column 1. A byte order mark is no column at all.
+    def content_column(line)
+      (line&.delete_prefix("﻿")&.index(/\S/) || 0) + 1
+    end
 
     # `/ super-slim:disable Rule, OtherRule` silences those rules on the next line of the template's structure, comments
     # skipped, and the lines it goes on over: a Slim comment can't share a line with a tag. A directive that silences

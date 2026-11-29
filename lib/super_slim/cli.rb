@@ -119,10 +119,11 @@ module SuperSlim
     # A line 0 (a template that broke the linter) has no line to open: null.
     def json_report(offenses, rule_names)
       require "json"
+      # `##[` would read as a GitHub command in a log, see printable: written as a JSON escape instead.
       JSON.generate(offenses.map do |offense|
         {path: offense.path.scrub, line: offense.lineno&.nonzero?, column: offense.column, rule: offense.rule,
          message: offense.message.scrub, url: ("#{Linter::RULES_URL}##{offense.rule}" if rule_names.include?(offense.rule))}
-      end)
+      end).gsub("##[", "#\\u0023[")
     end
 
     # https://docs.github.com/en/actions/reference/workflows-and-actions/workflow-commands
@@ -136,14 +137,21 @@ module SuperSlim
 
     # GitHub places an annotation by its path from the repository's root, which a step's working directory or the
     # `./` of `lint .` would throw off. absolute_path, not expand_path: a template may be named `~draft.slim`.
+    # Both sides go through realpath: the working directory is physical, a workspace may go through a symlink.
     def annotation_path(path)
       workspace = @environment["GITHUB_WORKSPACE"]
       unless workspace.nil? || workspace.empty?
-        root = File.join(File.absolute_path(workspace), "")
-        absolute_path = File.absolute_path(path)
+        root = File.join(physical_path(workspace), "")
+        absolute_path = File.join(physical_path(File.dirname(path)), File.basename(path))
         return absolute_path.delete_prefix(root) if absolute_path.start_with?(root)
       end
       path.delete_prefix("./")
+    end
+
+    def physical_path(path)
+      File.realpath(path)
+    rescue SystemCallError
+      File.absolute_path(path)
     end
 
     def format(arguments, options)
@@ -160,7 +168,7 @@ module SuperSlim
         message = exception.message.lines.first&.strip
         [:refused, "#{path}: #{exception.is_a?(Error) ? message : "#{exception.class}: #{message}"}"]
       end
-      outcomes.compact.each { |outcome, text| (outcome == :reformatted) ? puts(printable(text)) : warn(printable(text)) }
+      outcomes.compact.each { |outcome, text| (outcome == :reformatted) ? puts(printable(text_path(text))) : warn(printable(text_path(text))) }
       (outcomes.any? { |outcome,| outcome == :refused || (outcome == :reformatted && check) }) ? 1 : 0
     end
 
@@ -198,7 +206,8 @@ module SuperSlim
     end
 
     def printable(text)
-      text.scrub.gsub(CONTROL_CHARACTER) { |character| character.inspect[1...-1] }
+      # GitHub's runner also reads `##[command]` anywhere in a line: `##[stop-commands]` would swallow the annotations.
+      text.scrub.gsub(CONTROL_CHARACTER) { |character| character.inspect[1...-1] }.gsub("##[", "#\\x23[")
     end
   end
 end
