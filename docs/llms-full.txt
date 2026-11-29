@@ -224,8 +224,9 @@ _card.html.slim:6: [ImageAlt] Describe the image with `alt`, or mark it decorati
 
 In GitHub Actions, these lines are followed by one annotation per offense, which GitHub shows on the pull
 request's changed lines, up to its limit of 10 per step. `--format json` prints one array of offenses, each with its
-path, line, column (where the line's content starts, or where a syntax error stops the parser), rule, message and the
-link to the rule, for scripts and coding agents. `--format text` prints only the lines, as outside GitHub Actions,
+path, line, column (where the line's content starts), rule, message and the link to the rule, for scripts and coding
+agents. The link is `null` for a syntax error or a `disable` comment that silences nothing, and the line and column too for a
+template that broke the linter. `--format text` prints only the lines, as outside GitHub Actions,
 for a step that reads them; `--format github` prints only the annotations.
 
 The linter reads its settings from `.super-slim.yml`, in the directory you run it from. Its rules come from other
@@ -912,7 +913,7 @@ linters:
 - run: bundle exec rubocop -c .rubocop-slim.yml app
 ```
 
-Both print one line per file or offense, `path:line: [Rule] message` for the linter, and exit 0 when there is nothing to report, 1 otherwise, 64 on a usage error. In GitHub Actions, the linter follows its lines with one annotation per offense, shown on the pull request’s changed lines up to GitHub’s limit of 10 per step. `--format json` prints the offenses as one array (path, line, column where the line’s content starts or where a syntax error stops the parser, rule, message, link to the rule), `--format text` only the lines, for a step that reads them, `--format github` only the annotations.
+Both print one line per file or offense, `path:line: [Rule] message` for the linter, and exit 0 when there is nothing to report, 1 otherwise, 64 on a usage error. In GitHub Actions, the linter follows its lines with one annotation per offense, shown on the pull request’s changed lines up to GitHub’s limit of 10 per step. `--format json` prints the offenses as one array (path, line, column where the line’s content starts, rule, message, link to the rule; the link is `null` for a syntax error or a `disable` comment that silences nothing, the line and column too for a template that broke the linter), `--format text` only the lines, for a step that reads them, `--format github` only the annotations.
 
 ### Rules
 

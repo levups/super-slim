@@ -6,8 +6,8 @@ require_relative "../super_slim"
 
 module SuperSlim
   class Linter
-    # The column counts from 1. The rules report lines, not spans: their column is where the line's content starts; a
-    # syntax error's is where the parser stopped.
+    # The column counts from 1. Offenses report lines, not spans: their column is where the line's content starts. The
+    # parser's own column for a syntax error is not exact inside an embedded engine's attributes.
     Offense = Data.define(:path, :lineno, :rule, :message, :column) do
       def initialize(path:, lineno:, rule:, message:, column: nil)
         super
@@ -188,18 +188,28 @@ module SuperSlim
       Parser.unformatted_linenos(lines, parser.outline).each { disabled_rules_by_lineno[_1].concat(LAYOUT_RULE_NAMES) }
       offenses = offenses.reject { disabled_rules_by_lineno.fetch(_1.lineno, []).include?(_1.rule) } + directive_offenses
       # sort_by is not stable: the index keeps offenses of one line in rule order.
-      # A blank line, or one past the last, has no content: column 1.
       offenses.each_with_index.sort_by { |offense, index| [offense.lineno.to_i, index] }.map do |offense,|
-        next offense unless offense.lineno&.positive?
-
-        offense.with(column: (lines[offense.lineno - 1]&.index(/\S/) || 0) + 1)
+        offense.lineno&.positive? ? offense.with(column: content_column(lines[offense.lineno - 1], offense.lineno)) : offense
       end
     rescue SyntaxError => exception
-      # The parser counts columns from 0.
-      [Offense.new(path, exception.lineno, "Syntax", exception.error, exception.column + 1)]
+      # In bytes: the source may not be valid in its encoding, which is what the error can be about.
+      line = source.b.split("\n", -1)[exception.lineno - 1] if exception.lineno&.positive?
+      [Offense.new(path, exception.lineno, "Syntax", exception.error, content_column(line, exception.lineno))]
     end
 
     private
+
+    BYTE_ORDER_MARK = "\xEF\xBB\xBF".b
+
+    # A blank line, or one past the last, has no content: column 1. The byte order mark that opens a template is no
+    # column at all. Counted in bytes, whatever the source's encoding: only ASCII spaces come before the content.
+    def content_column(line, lineno)
+      return 1 unless line
+
+      line = line.b
+      line = line.delete_prefix(BYTE_ORDER_MARK) if lineno == 1
+      (line.index(/\S/n) || 0) + 1
+    end
 
     # `/ super-slim:disable Rule, OtherRule` silences those rules on the next line of the template's structure, comments
     # skipped, and the lines it goes on over: a Slim comment can't share a line with a tag. A directive that silences
