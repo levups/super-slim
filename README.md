@@ -222,6 +222,11 @@ On the formatted template above, it still finds the image without a text alterna
 _card.html.slim:6: [ImageAlt] Describe the image with `alt`, or mark it decorative with `alt=""`
 ```
 
+In GitHub Actions, it writes each offense as an annotation instead, which GitHub shows on the pull request's
+changed lines. `--format json` prints one array of offenses, each with its path, line, column (where the line's
+content starts), rule, message and the link to the rule, for scripts and coding agents. `--format text` and
+`--format github` choose the other two anywhere.
+
 The linter reads its settings from `.super-slim.yml`, in the directory you run it from. Its rules come from other
 linters, so most will look familiar:
 

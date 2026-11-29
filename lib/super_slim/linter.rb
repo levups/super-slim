@@ -6,7 +6,10 @@ require_relative "../super_slim"
 
 module SuperSlim
   class Linter
-    Offense = Data.define(:path, :lineno, :rule, :message)
+    # The column is where the reported line's content starts, counted from 1: the rules report lines, not spans.
+    Offense = Data.define(:path, :lineno, :rule, :message, :column) do
+      def initialize(path:, lineno:, rule:, message:, column: nil) = super
+    end
 
     # What the rules ask of a node's ancestors, worked out as the tree is walked: a list of them, copied at each
     # level, made linting quadratic in the depth of the tree.
@@ -182,7 +185,10 @@ module SuperSlim
       Parser.unformatted_linenos(lines, parser.outline).each { disabled_rules_by_lineno[_1].concat(LAYOUT_RULE_NAMES) }
       offenses = offenses.reject { disabled_rules_by_lineno.fetch(_1.lineno, []).include?(_1.rule) } + directive_offenses
       # sort_by is not stable: the index keeps offenses of one line in rule order.
-      offenses.each_with_index.sort_by { |offense, index| [offense.lineno.to_i, index] }.map(&:first)
+      offenses.each_with_index.sort_by { |offense, index| [offense.lineno.to_i, index] }.map do |offense,|
+        line = lines[offense.lineno - 1] if offense.lineno&.positive?
+        line ? offense.with(column: (line =~ /\S/ || line.size) + 1) : offense
+      end
     rescue SyntaxError => exception
       [Offense.new(path, exception.lineno, "Syntax", exception.error)]
     end
