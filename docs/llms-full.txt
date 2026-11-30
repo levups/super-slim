@@ -460,7 +460,8 @@ bundle exec rake docs                                            # rebuild the l
 
 The website's numbers come from `docs/benchmarks.json`, which `rake bench` rewrites by running `bench/compare.rb`.
 If `corpus/cache` is there, it also times the open-source templates, and compares `super-slim lint` and `format`
-with slim-lint when slim-lint is installed. Run it on a quiet machine:
+with slim-lint when slim-lint is installed: one that does not run stops the bench, `SKIP_SLIM_LINT=1` leaves it
+out. Run it on a quiet machine:
 
 ```sh
 bundle exec rake bench                                       # with YJIT, 5 seconds per measurement

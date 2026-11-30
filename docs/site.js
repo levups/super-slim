@@ -103,6 +103,9 @@ function hideSection(id, hidden) {
 }
 
 function renderBenchmarks(benchmarks) {
+  // First, so a run without a corpus or without corpus/cache leaves no empty section, even if a chart throws below.
+  hideSection("apps", !benchmarks.corpora?.length);
+  hideSection("tooling", !benchmarks.tools);
   fill("#bench-note", `The same page — ${benchmarks.page} — written in Slim, Haml and ERB, compiled and rendered by each engine, which all produce the same HTML. ${measuredOn(benchmarks)}`);
   const charts = document.getElementById("charts");
   for (const metric of METRICS) {
@@ -121,9 +124,6 @@ function renderBenchmarks(benchmarks) {
   }
 
   const tools = benchmarks.tools;
-  // A run without a corpus, or without corpus/cache, leaves these sections with nothing but their notes.
-  hideSection("apps", !benchmarks.corpora.length);
-  hideSection("tooling", !tools);
   if (!tools) return;
   const rowsFor = (key) => tools.commands.map((command) => ({ name: command.name.replace(/ \d[\d.]*$/, ""), label: command.name, value: command[key] }));
   document.getElementById("tools").append(
@@ -131,18 +131,27 @@ function renderBenchmarks(benchmarks) {
     element("div", { class: "charts" },
       columnChart({ title: "Wall time", better: "lower", rows: rowsFor("milliseconds"), format: formatSeconds }),
       columnChart({ title: "CPU time, all processes", better: "lower", rows: rowsFor("cpu_milliseconds"), format: formatSeconds })));
-  fill("#tools-note", `super-slim splits the templates between ${tools.processors} processes, one per core; slim-lint uses one. CPU time adds up every process, so it compares the work itself. slim-lint runs without its RuboCop linter, which SuperSlim has no equivalent of. Median of 3 runs.`);
+  // SKIP_SLIM_LINT=1 leaves slim-lint out of the run, and then out of the note.
+  const withSlimLint = tools.commands.some((command) => command.name.startsWith("slim-lint"));
+  fill("#tools-note", withSlimLint
+    ? `super-slim splits the templates between ${tools.processors} processes, one per core; slim-lint uses one. CPU time adds up every process, so it compares the work itself. slim-lint runs without its RuboCop linter, which SuperSlim has no equivalent of. Median of 3 runs.`
+    : `super-slim splits the templates between ${tools.processors} processes, one per core. CPU time adds up every process. slim-lint was left out of this run. Median of 3 runs.`);
 }
 
 // A failed download and a rendering bug say different things, and both reach the console.
-fetch("benchmarks.json").then((response) => response.json()).then((benchmarks) => {
+// Each render runs on its own, so a bug in the home tiles never hides the benchmarks page's charts.
+function attempt(render, notes, benchmarks) {
   try {
-    renderHome(benchmarks);
-    if (document.getElementById("charts")) renderBenchmarks(benchmarks);
+    render(benchmarks);
   } catch (error) {
     console.error(error);
-    fill("#bench-note, #tiles-note", "The benchmark numbers could not be shown: see docs/benchmarks.json in the repository.");
+    fill(notes, "The benchmark numbers could not be shown: see docs/benchmarks.json in the repository.");
   }
+}
+
+fetch("benchmarks.json").then((response) => response.json()).then((benchmarks) => {
+  attempt(renderHome, "#tiles-note", benchmarks);
+  if (document.getElementById("charts")) attempt(renderBenchmarks, "#bench-note", benchmarks);
 }, (error) => {
   console.error(error);
   fill("#bench-note, #tiles-note", "The benchmark numbers could not be loaded: see docs/benchmarks.json in the repository.");

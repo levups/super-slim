@@ -21,19 +21,32 @@ SOURCE_DIRECTORY = File.join(__dir__, "compare")
 OUTPUT_PATH = File.expand_path("../docs/benchmarks.json", __dir__)
 BENCHMARK_SECONDS = Integer(ENV.fetch("BENCHMARK_SECONDS", 5))
 
-# Checked before any timing, so a broken slim-lint stops the run at once rather than after minutes of measures.
+PUBLIC_CORPUS_DIRECTORY = File.expand_path("../corpus/cache", __dir__)
+
+# slim-lint runs outside the bundle, which doesn't have it.
+def unbundled(&) = defined?(Bundler) ? Bundler.with_unbundled_env(&) : yield
+
+# Everything a run needs is checked before any timing, so a mistake stops it at once rather than after minutes.
+app_corpus = ENV["SUPER_SLIM_CORPUS"].to_s.strip
+app_corpus = app_corpus.empty? ? nil : File.expand_path(app_corpus)
+abort "SUPER_SLIM_CORPUS=#{ENV["SUPER_SLIM_CORPUS"]} is not a directory: give one app's views" if app_corpus && !File.directory?(app_corpus)
+abort "SUPER_SLIM_CORPUS=#{ENV["SUPER_SLIM_CORPUS"]} has no .slim template" if app_corpus && Dir[File.join(app_corpus, "**/*.slim")].empty?
+
+# slim-lint is timed on the public corpus only, so it is looked up only when that corpus is there.
 # Through sh: `command` is a shell builtin, with no executable of that name on Linux.
-slim_lint = Bundler.with_unbundled_env { IO.popen(["sh", "-c", "command -v slim-lint"], &:read).strip } if defined?(Bundler)
-slim_lint = nil if slim_lint&.empty? || ENV["SKIP_SLIM_LINT"]
-if ENV["SUPER_SLIM_CORPUS"] && !File.directory?(File.expand_path(ENV["SUPER_SLIM_CORPUS"]))
-  abort "SUPER_SLIM_CORPUS=#{ENV["SUPER_SLIM_CORPUS"]} is not a directory: give one app's views"
+if File.directory?(PUBLIC_CORPUS_DIRECTORY) && ENV["SKIP_SLIM_LINT"] != "1"
+  slim_lint = unbundled { IO.popen(["sh", "-c", "command -v slim-lint"], &:read).strip }
+  slim_lint = nil if slim_lint.empty?
 end
 if slim_lint
   # A binstub whose gem is gone, or a version manager's shim for another Ruby, still answers `command -v`.
-  slim_lint_output = Bundler.with_unbundled_env { IO.popen([slim_lint, "--version"], &:read) }
-  unless $?.success?
-    abort "#{slim_lint} --version exited with #{$?.exitstatus}: gem install slim_lint for this Ruby, or SKIP_SLIM_LINT=1"
+  hint = "gem install slim_lint for this Ruby, or SKIP_SLIM_LINT=1"
+  begin
+    slim_lint_output = unbundled { IO.popen([slim_lint, "--version"], &:read) }
+  rescue SystemCallError => error
+    abort "#{slim_lint} --version: #{error.message}: #{hint}"
   end
+  abort "#{slim_lint} --version: #{$?}: #{hint}" unless $?.success?
   slim_lint_version = slim_lint_output[/\d[\d.]*/] or abort "#{slim_lint} --version printed no version: #{slim_lint_output.inspect}"
 end
 
@@ -143,13 +156,15 @@ def compile_timings(directory)
     2.times { compile.call }
     {name:, milliseconds: (median_seconds(7, &compile) * 1000).round, allocations: allocations_per_call(1, &compile)}
   end
-  abort "#{directory}: #{templates.size} templates compile in under a millisecond, too few to compare" if engines.any? { _1[:milliseconds].zero? }
+  # Below this, rounding to the millisecond moves the ratio by several percent, and the home page shows the lower one.
+  if engines.any? { _1[:milliseconds] < 20 }
+    abort "#{directory}: #{templates.size} templates compile in under 20 ms, too few to compare"
+  end
   {templates: templates.size, engines:}
 end
 
-PUBLIC_CORPUS_DIRECTORY = File.expand_path("../corpus/cache", __dir__)
 corpora = []
-corpora << {label: "A production Rails app", **compile_timings(File.expand_path(ENV["SUPER_SLIM_CORPUS"]))} if ENV["SUPER_SLIM_CORPUS"]
+corpora << {label: "A production Rails app", **compile_timings(app_corpus)} if app_corpus
 if File.directory?(PUBLIC_CORPUS_DIRECTORY)
   application_count = Dir.children(PUBLIC_CORPUS_DIRECTORY).count { File.directory?(File.join(PUBLIC_CORPUS_DIRECTORY, _1)) }
   corpora << {label: "#{application_count} open-source projects", **compile_timings(PUBLIC_CORPUS_DIRECTORY)}
@@ -157,12 +172,16 @@ end
 results[:corpora] = corpora
 
 # Wall time, and CPU time across processes: super-slim spreads templates over every core, slim-lint uses one.
-# `ok` lists the exit statuses of a full run; any other means it stopped early, and its time would look like a win.
+# `ok` lists the exit statuses of a full run; any other means the run stopped early and its time would look like a win.
+# It can't catch everything: super-slim also exits 1 on an uncaught exception, the status of offenses found.
 def command_timing(name, *command, ok:)
-  system(*command, out: File::NULL, err: File::NULL)
-  abort "#{name} exited with #{$?.exitstatus}, not #{ok.join(" or ")}: run #{command.join(" ")} to see why" unless ok.include?($?.exitstatus)
+  run = lambda do
+    system(*command, out: File::NULL, err: File::NULL)
+    abort "#{name}: #{$?}, not #{ok.join(" or ")}: run #{command.join(" ")} to see why" unless ok.include?($?.exitstatus)
+  end
+  run.call
   cpu_before = Process.times
-  wall_seconds = median_seconds(3) { system(*command, out: File::NULL, err: File::NULL) }
+  wall_seconds = median_seconds(3, &run)
   cpu_after = Process.times
   cpu_seconds = (cpu_after.cutime + cpu_after.cstime - cpu_before.cutime - cpu_before.cstime) / 3
   {name:, milliseconds: (wall_seconds * 1000).round, cpu_milliseconds: (cpu_seconds * 1000).round}
@@ -177,7 +196,7 @@ if File.directory?(PUBLIC_CORPUS_DIRECTORY)
   ]
   if slim_lint
     # 65: lints found.
-    tools << Bundler.with_unbundled_env do
+    tools << unbundled do
       command_timing("slim-lint #{slim_lint_version}", slim_lint, "--exclude-linter", "RuboCop", PUBLIC_CORPUS_DIRECTORY, ok: [0, 65])
     end
   end
