@@ -76,6 +76,13 @@ EXAMPLE_BY_RULE = {
     "form action=\"/posts\" method=\"post\"\n  button type=\"submit\" Save\n= button_to \"Delete\", post_path(post), method: :delete\n"),
   "BlockInParagraph" => Example.new("p\n  | Plans include:\n  ul\n    li Backups\n", "div\n  p Plans include:\n  ul\n    li Backups\n"),
   "DetailsSummary" => Example.new("details\n  p Backups run every night.\n", "details\n  summary Backups\n  p Backups run every night.\n"),
+  "AriaHiddenFocusable" => Example.new("button.close aria-hidden=\"true\" type=\"button\" ×\n",
+    "button.close aria-label=\"Close\" type=\"button\" ×\n"),
+  "SvgAccessibleName" => Example.new("svg viewBox=\"0 0 24 24\"\n  path d=\"M4 12h16\"\n",
+    "svg viewBox=\"0 0 24 24\" aria-hidden=\"true\"\n  path d=\"M4 12h16\"\n"),
+  "EmptyHeading" => Example.new("h2\np Recent posts\n", "h2 Recent posts\n"),
+  "Autofocus" => Example.new("input type=\"search\" name=\"q\" autofocus=true\n", "input type=\"search\" name=\"q\"\n"),
+  "GenericLinkText" => Example.new("p\n  | Our plans are listed\n  =< link_to \"here\", plans_path\n", "p\n  = link_to \"Compare our plans\", plans_path\n"),
   "ScriptNonce" => Example.new("script src=\"/analytics.js\"\n", "script src=\"/analytics.js\" nonce=content_security_policy_nonce\n")
 }.freeze
 
@@ -91,7 +98,7 @@ RULES_BY_GROUP = {
   "Rails conventions" => %w[InstanceVariables StrictLocals UnusedLocals],
   "JavaScript, from Herb and erb_lint" => %w[UnsafeJavaScriptAttribute UnsafeScriptInterpolation ScriptNonce],
   "HTML and accessibility, from Herb and jsx-a11y" =>
-    %w[DuplicateId DuplicateAttribute ImageAlt IframeTitle AnchorHref NestedLinks NestedForms BlockInParagraph DetailsSummary PositiveTabindex BooleanAttributeValue AriaBooleanValue AriaRole AriaAttribute ButtonType]
+    %w[DuplicateId DuplicateAttribute ImageAlt IframeTitle AnchorHref NestedLinks NestedForms BlockInParagraph DetailsSummary AriaHiddenFocusable SvgAccessibleName EmptyHeading Autofocus GenericLinkText PositiveTabindex BooleanAttributeValue AriaBooleanValue AriaRole AriaAttribute ButtonType]
 }.freeze
 
 # Why the rule exists, in one or two sentences: the message says what to do, this says what goes wrong otherwise.
@@ -173,6 +180,16 @@ WHY_BY_RULE = {
     "`p` misses what follows.",
   "DetailsSummary" => "A `summary` is what users click to open a `details`: without one, browsers show a generic “Details” " \
     "in the browser's language rather than the page's.",
+  "AriaHiddenFocusable" => "`aria-hidden` removes an element from what screen readers announce, but the keyboard " \
+    "still reaches it: users land on a control they are told nothing about.",
+  "SvgAccessibleName" => "Screen readers announce an inline `svg` as an image with no name, or read its shapes. " \
+    "An icon next to text is decoration, hidden with `aria-hidden`; one standing alone needs a name.",
+  "EmptyHeading" => "Screen reader users move through a page by its headings: an empty one is a stop with nothing in it. " \
+    "A heading with an `id` or a `data-` attribute, which JavaScript fills, is left alone.",
+  "Autofocus" => "Focus jumps to the field as the page loads: screen readers start there, past the title and " \
+    "instructions above it, and on a phone the keyboard covers the page.",
+  "GenericLinkText" => "Screen readers can list the links of a page on their own, where “here” or “read more” no longer " \
+    "says where each one goes. Only literal text is checked: translations and helpers are not.",
   "UnsafeJavaScriptAttribute" => "The browser decodes an attribute's entities before it runs it as JavaScript: " \
     "HTML escaping turns a quote into `&#39;`, which comes back as a quote and ends the string, so a value can run as code. " \
     "`to_json` writes a value JavaScript reads back as data; a Stimulus param or value keeps the Ruby out of JavaScript altogether.",
@@ -230,6 +247,11 @@ SUMMARY_BY_RULE = {
   "NestedForms" => "No form inside a form",
   "BlockInParagraph" => "No block element inside a `p`",
   "DetailsSummary" => "`details` have a `summary`",
+  "AriaHiddenFocusable" => "No `aria-hidden` on what the keyboard reaches",
+  "SvgAccessibleName" => "Inline `svg` named, or hidden from screen readers",
+  "EmptyHeading" => "Headings have text",
+  "Autofocus" => "No `autofocus`",
+  "GenericLinkText" => "No links that only say “here” or “read more”",
   "UnsafeJavaScriptAttribute" => "Ruby in `on*` attributes and `javascript:` URLs goes through `to_json`",
   "UnsafeScriptInterpolation" => "Ruby in scripts goes through `to_json`",
   "ScriptNonce" => "Scripts carry the Content Security Policy nonce"

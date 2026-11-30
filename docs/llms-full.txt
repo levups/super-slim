@@ -247,8 +247,9 @@ too. Its rules come from other linters, so most will look familiar:
 | InstanceVariables (in partials) | haml-lint, Rails conventions | on |
 | StrictLocals (partials declare `/# locals:`) | Rails 7.1 strict locals | off |
 | UnusedLocals (a local declared in `/# locals:` that the partial never reads) | Rails 7.1 strict locals | on |
-| DuplicateId, DuplicateAttribute, ImageAlt, IframeTitle, AnchorHref (also `href="#"` and `javascript:`), NestedLinks, NestedForms (`button_to` included), BlockInParagraph, DetailsSummary, PositiveTabindex, BooleanAttributeValue, AriaBooleanValue (`aria-*=true` renders no value, `aria-*=false` no attribute), AriaRole, AriaAttribute | Herb, eslint-plugin-jsx-a11y | on |
+| DuplicateId, DuplicateAttribute, ImageAlt, IframeTitle, AnchorHref (also `href="#"` and `javascript:`), NestedLinks, NestedForms (`button_to` included), BlockInParagraph, DetailsSummary, AriaHiddenFocusable, SvgAccessibleName, EmptyHeading, PositiveTabindex, BooleanAttributeValue, AriaBooleanValue (`aria-*=true` renders no value, `aria-*=false` no attribute), AriaRole, AriaAttribute | Herb, eslint-plugin-jsx-a11y | on |
 | ButtonType, InlineStyles, InlineEventHandlers (`onclick` and other `on*` attributes) | eslint-plugin-react, haml-lint | off |
+| Autofocus, GenericLinkText (“here”, “read more”) | Herb | off |
 | DeprecatedClasses (`classes: {old: new}`, `old-*: new-*` for a prefix), DeprecatedAttributes (`attributes: {old: new}`), both with `preset: bootstrap5` | erb_lint | on, but empty |
 | UnescapedOutput (`==`, `html_safe`, `raw`, `#{{}}`) | Brakeman, erb_lint | off |
 | UnsafeJavaScriptAttribute (Ruby in `on*` attributes and `javascript:` URLs without `to_json`) | Herb | on |
@@ -859,7 +860,7 @@ $ super-slim lint [PATH…]
 app/views/posts/_card.html.slim:3: [ImageAlt] Describe the image with `alt`, or mark it decorative with `alt=""`
 ```
 
-48 rules taken from slim-lint, haml-lint, erb_lint, RuboCop, Herb and eslint-plugin-jsx-a11y: layout, template hygiene, Ruby in templates, conditionals, Rails conventions, HTML and accessibility. It exits 1 when it reports an offense.
+53 rules taken from slim-lint, haml-lint, erb_lint, RuboCop, Herb and eslint-plugin-jsx-a11y: layout, template hygiene, Ruby in templates, conditionals, Rails conventions, HTML and accessibility. It exits 1 when it reports an offense.
 
 ### Ruby in templates
 
@@ -899,7 +900,7 @@ linters:
   ConsecutiveControlStatements:
     max: 3                   # lines of `-` before asking for a ruby: block, default 2
   ButtonType:
-    enabled: true            # off by default: ButtonType, DatabaseQueries, EmbeddedEngines, HardcodedText, InlineEventHandlers, InlineStyles, ScriptNonce, StrictLocals, UnescapedOutput, UnsafeScriptInterpolation
+    enabled: true            # off by default: Autofocus, ButtonType, DatabaseQueries, EmbeddedEngines, GenericLinkText, HardcodedText, InlineEventHandlers, InlineStyles, ScriptNonce, StrictLocals, UnescapedOutput, UnsafeScriptInterpolation
   DeprecatedClasses:
     preset: bootstrap5       # Bootstrap 4 classes that Bootstrap 5.3 renamed or dropped
     classes:
@@ -988,6 +989,11 @@ Every example runs through the linter when this page is generated: the flagged o
 | [NestedForms](https://levups.github.io/super-slim/tools.html#NestedForms) | No form inside a form | on |  |
 | [BlockInParagraph](https://levups.github.io/super-slim/tools.html#BlockInParagraph) | No block element inside a `p` | on |  |
 | [DetailsSummary](https://levups.github.io/super-slim/tools.html#DetailsSummary) | `details` have a `summary` | on |  |
+| [AriaHiddenFocusable](https://levups.github.io/super-slim/tools.html#AriaHiddenFocusable) | No `aria-hidden` on what the keyboard reaches | on |  |
+| [SvgAccessibleName](https://levups.github.io/super-slim/tools.html#SvgAccessibleName) | Inline `svg` named, or hidden from screen readers | on |  |
+| [EmptyHeading](https://levups.github.io/super-slim/tools.html#EmptyHeading) | Headings have text | on |  |
+| [Autofocus](https://levups.github.io/super-slim/tools.html#Autofocus) | No `autofocus` | off |  |
+| [GenericLinkText](https://levups.github.io/super-slim/tools.html#GenericLinkText) | No links that only say “here” or “read more” | off |  |
 | [PositiveTabindex](https://levups.github.io/super-slim/tools.html#PositiveTabindex) | No positive `tabindex` | on |  |
 | [BooleanAttributeValue](https://levups.github.io/super-slim/tools.html#BooleanAttributeValue) | Boolean attributes take `true` or `false` | on |  |
 | [AriaBooleanValue](https://levups.github.io/super-slim/tools.html#AriaBooleanValue) | ARIA states are strings | on |  |
@@ -2094,6 +2100,132 @@ details
 | Setting | Default | Meaning |
 | --- | --- | --- |
 | `enabled` | `true` | `true` runs the rule, `false` turns it off |
+
+##### [AriaHiddenFocusable](https://levups.github.io/super-slim/tools.html#AriaHiddenFocusable)
+
+On by default
+
+`aria-hidden` removes an element from what screen readers announce, but the keyboard still reaches it: users land on a control they are told nothing about.
+
+Flagged
+
+```slim
+button.close aria-hidden="true" type="button" ×
+```
+
+`aria-hidden` hides this `button` from screen readers, not from the keyboard: remove it, or the element from the tab order
+
+Clean
+
+```slim
+button.close aria-label="Close" type="button" ×
+```
+
+| Setting | Default | Meaning |
+| --- | --- | --- |
+| `enabled` | `true` | `true` runs the rule, `false` turns it off |
+
+##### [SvgAccessibleName](https://levups.github.io/super-slim/tools.html#SvgAccessibleName)
+
+On by default
+
+Screen readers announce an inline `svg` as an image with no name, or read its shapes. An icon next to text is decoration, hidden with `aria-hidden`; one standing alone needs a name.
+
+Flagged
+
+```slim
+svg viewBox="0 0 24 24"
+  path d="M4 12h16"
+```
+
+Name the `svg` with `aria-label` or a `title`, or hide a decorative one with `aria-hidden="true"`
+
+Clean
+
+```slim
+svg viewBox="0 0 24 24" aria-hidden="true"
+  path d="M4 12h16"
+```
+
+| Setting | Default | Meaning |
+| --- | --- | --- |
+| `enabled` | `true` | `true` runs the rule, `false` turns it off |
+
+##### [EmptyHeading](https://levups.github.io/super-slim/tools.html#EmptyHeading)
+
+On by default
+
+Screen reader users move through a page by its headings: an empty one is a stop with nothing in it. A heading with an `id` or a `data-` attribute, which JavaScript fills, is left alone.
+
+Flagged
+
+```slim
+h2
+p Recent posts
+```
+
+An empty `h2` is announced as a heading with nothing to say: give it text, or remove it
+
+Clean
+
+```slim
+h2 Recent posts
+```
+
+| Setting | Default | Meaning |
+| --- | --- | --- |
+| `enabled` | `true` | `true` runs the rule, `false` turns it off |
+
+##### [Autofocus](https://levups.github.io/super-slim/tools.html#Autofocus)
+
+Off by default
+
+Focus jumps to the field as the page loads: screen readers start there, past the title and instructions above it, and on a phone the keyboard covers the page.
+
+Flagged
+
+```slim
+input type="search" name="q" autofocus=true
+```
+
+`autofocus` moves keyboard and screen reader users past everything above the field: let them reach it
+
+Clean
+
+```slim
+input type="search" name="q"
+```
+
+| Setting | Default | Meaning |
+| --- | --- | --- |
+| `enabled` | `false` | `true` runs the rule, `false` turns it off |
+
+##### [GenericLinkText](https://levups.github.io/super-slim/tools.html#GenericLinkText)
+
+Off by default
+
+Screen readers can list the links of a page on their own, where “here” or “read more” no longer says where each one goes. Only literal text is checked: translations and helpers are not.
+
+Flagged
+
+```slim
+p
+  | Our plans are listed
+  =< link_to "here", plans_path
+```
+
+`here` says nothing once a screen reader lists the links: name where the link goes
+
+Clean
+
+```slim
+p
+  = link_to "Compare our plans", plans_path
+```
+
+| Setting | Default | Meaning |
+| --- | --- | --- |
+| `enabled` | `false` | `true` runs the rule, `false` turns it off |
 
 ##### [PositiveTabindex](https://levups.github.io/super-slim/tools.html#PositiveTabindex)
 
