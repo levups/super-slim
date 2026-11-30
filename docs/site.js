@@ -49,7 +49,8 @@ function speedups(benchmarks) {
   const slimLint = benchmarks.tools?.commands.find((command) => command.name.startsWith("slim-lint"));
   return {
     // The smaller of the corpora ratios: the headline never picks the flattering one.
-    compile: compile.length ? Math.min(...compile) : superSlim.compiles_per_second / slim.compiles_per_second,
+    // Whole apps only: one page compiles about twice the speedup of a real app, so without a corpus there is no headline.
+    compile: compile.length ? Math.min(...compile) : null,
     render: superSlim.renders_per_second / slim.renders_per_second,
     renderAllocations: slim.render_allocations / superSlim.render_allocations,
     // CPU time, not wall time: super-slim spreads over every core, slim-lint uses one, so wall time depends on the machine.
@@ -72,15 +73,15 @@ function renderHome(benchmarks) {
   if (!tiles) return;
   // The corpus behind the headline ratio, so its detail matches the number above it.
   const compileRatio = (corpus) => named(corpus.engines, "Slim").milliseconds / named(corpus.engines, "SuperSlim").milliseconds;
-  // Without a corpus (rake bench run without one), speedups() falls back on the page, and so does this detail.
   const slowest = benchmarks.corpora.reduce((slowest, corpus) => !slowest || compileRatio(corpus) < compileRatio(slowest) ? corpus : slowest, null);
-  const compileDetail = slowest
-    ? `${formatNumber(slowest.templates)} templates of ${slowest.label.replace(/^A /, "a ")}: ${formatSeconds(named(slowest.engines, "SuperSlim").milliseconds)} instead of ${formatSeconds(named(slowest.engines, "Slim").milliseconds)}`
-    : `${formatNumber(named(benchmarks.engines, "SuperSlim").compiles_per_second)} compiles of one page a second instead of ${formatNumber(named(benchmarks.engines, "Slim").compiles_per_second)}`;
   const tile = (value, label, detail) => element("div", { class: "tile" },
     element("span", { class: "tile-value" }, value), element("span", { class: "tile-label" }, label), element("span", { class: "tile-detail" }, detail));
+  // Without a corpus (rake bench run without one), the page has no compile tile rather than the one-page ratio.
+  if (slowest) {
+    tiles.append(tile(formatRatio(ratio.compile), "faster compilation",
+      `${formatNumber(slowest.templates)} templates of ${slowest.label.replace(/^A /, "a ")}: ${formatSeconds(named(slowest.engines, "SuperSlim").milliseconds)} instead of ${formatSeconds(named(slowest.engines, "Slim").milliseconds)}`));
+  }
   tiles.append(
-    tile(formatRatio(ratio.compile), "faster compilation", compileDetail),
     tile(formatRatio(ratio.render), "faster rendering", `${formatNumber(named(benchmarks.engines, "SuperSlim").renders_per_second)} pages a second; plain ERB with Erubi: ${formatNumber(named(benchmarks.engines, "Erubi").renders_per_second)}`),
     tile(formatRatio(ratio.renderAllocations), "fewer allocations per render", `${named(benchmarks.engines, "SuperSlim").render_allocations} objects instead of ${named(benchmarks.engines, "Slim").render_allocations}`));
   if (ratio.lint) {
@@ -90,9 +91,9 @@ function renderHome(benchmarks) {
   }
   const corpusCount = benchmarks.corpora.length;
   // rake bench writes at most two: the app given in SUPER_SLIM_CORPUS and the open-source one.
-  const compileSource = corpusCount > 1 ? "the corpus of the benchmarks page where SuperSlim gains least"
-    : corpusCount === 1 ? "the corpus on the benchmarks page" : "the one-page benchmark";
-  fill("#tiles-note", `${measuredOn(benchmarks)} Compilation is ${compileSource}.`);
+  const compileSource = corpusCount > 1 ? " Compilation is the corpus of the benchmarks page where SuperSlim gains least."
+    : corpusCount === 1 ? " Compilation is the corpus on the benchmarks page." : "";
+  fill("#tiles-note", `${measuredOn(benchmarks)}${compileSource}`);
 }
 
 // Hides a section of the benchmarks page and its entry in the page's contents.
