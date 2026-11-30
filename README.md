@@ -2,7 +2,7 @@
 
 SuperSlim renders [Slim](https://github.com/slim-template/slim) templates in Ruby and Rails apps. Slim is a template
 language that writes HTML with indentation instead of closing tags, and SuperSlim is a new engine for it, written
-from scratch: your existing `.slim` files produce the same HTML, but they compile about ten times faster and
+from scratch: your existing `.slim` files produce the same HTML, but they compile about five times faster and
 render about twice as fast.
 
 It also comes with a formatter, a linter and a RuboCop plugin. All three read templates with the engine's own
@@ -31,8 +31,9 @@ than Slim and rendered it 2.3 times faster, with a quarter of the allocations:
 | Herb 0.11.2 | 6,725 | 20,911 | 830 |
 | Erubi 1.13.1 (ERB) | 59,994 | 73,975 | 115 |
 
-On whole apps, the 1,251 templates of a production Rails app compile in 69 ms instead of 361 ms, and the
-6,056 templates from 30 open-source projects that both engines compile take 413 ms instead of 2,190 ms. On 18 cores,
+On whole apps, templates compile about five times faster: the 1,251 templates of a production Rails app take 69 ms
+instead of 361 ms, and the 6,056 templates from 30 open-source projects that both engines compile take 413 ms
+instead of 2,190 ms. On 18 cores,
 the linter checks all 6,097 templates of those projects 14 times faster than slim-lint, and still takes about 40%
 less CPU time. The [benchmarks page](https://levups.github.io/super-slim/benchmarks.html) has the charts and
 the steps to reproduce them.
