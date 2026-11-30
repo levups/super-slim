@@ -100,7 +100,7 @@ module SuperSlim
     RULES_URL = "https://levups.github.io/super-slim/tools.html"
     DISABLE_DIRECTIVE = %r{\A﻿?[[:space:]]*/[[:space:]]*super-slim:disable(?:[[:space:]]+(.*?))?[[:space:]]*\z}
     DIRECTIVE_REASON = /(?:\A|[[:space:],])--(?:[[:space:]]|\z)/
-    DisableDirective = Data.define(:lineno, :rule_names, :linenos)
+    DisableDirective = Data.define(:lineno, :rule_names, :linenos, :comments_only)
     # The layout rules: what `super-slim format` rewrites.
     LAYOUT_RULE_NAMES = %w[Indentation Tab TrailingWhitespace EmptyLines ControlStatementSpacing RedundantDiv].freeze
     GLOB_OPTIONS = %w[include exclude].freeze
@@ -248,6 +248,8 @@ module SuperSlim
     end
 
     def call(path, source)
+      # Templates are UTF-8: a source read as bytes or in another encoding is read again as UTF-8, invalid or not.
+      source = source.dup.force_encoding(Encoding::UTF_8) unless source.encoding == Encoding::UTF_8
       parser = Parser.new(file: path, outline: true)
       nodes = parser.call(source)
       visits = Document.visits_of(nodes, parser.line_by_node)
@@ -330,10 +332,11 @@ module SuperSlim
       return [directives, offenses] unless source.include?("super-slim:disable")
 
       structure_linenos = (1..document.lines.size).select { document.outline[_1]&.kind == :structure }
+      comments = comment_lines(document, structure_linenos)
       # For each structure line, the index of the first one from there that is not a comment: one pass from the end.
       code_index_from = Array.new(structure_linenos.size + 1)
       (structure_linenos.size - 1).downto(0) do |index|
-        code_index_from[index] = document.lines[structure_linenos[index] - 1].match?(Parser::CODE_COMMENT) ? code_index_from[index + 1] : index
+        code_index_from[index] = comments[index] ? code_index_from[index + 1] : index
       end
       known_rule_names = Rules.all.map(&:rule_name)
       end_lineno = source.lines.size + 1
@@ -346,28 +349,50 @@ module SuperSlim
         (rule_names - known_rule_names).each do |rule_name|
           offenses << Offense.new(document.path, lineno, "Directive", "`#{rule_name}` is not a rule of super-slim lint")
         end
-        next offenses << Offense.new(document.path, lineno, "Directive", "No line follows to silence") unless (first_lineno = structure_linenos[index + 1])
-
+        first_lineno = structure_linenos[index + 1]
         target_index = code_index_from[index + 1]
+        # The end of its block: a line further out is not the one the comment was written above.
+        if first_lineno.nil? || (target_index && depth(document, structure_linenos[target_index]) < depth(document, lineno))
+          next offenses << Offense.new(document.path, lineno, "Directive", "No line follows to silence")
+        end
+
         next_lineno = (structure_linenos[target_index + 1] if target_index) || end_lineno
-        directives << DisableDirective.new(lineno, rule_names & known_rule_names, first_lineno...next_lineno)
+        directives << DisableDirective.new(lineno, rule_names & known_rule_names, first_lineno...next_lineno, target_index.nil?)
       end
       [directives, offenses]
     end
 
     # A rule turned off, or whose include: and exclude: leave this template out, may come back: its directive stays
-    # unreported.
+    # unreported. Not one followed by comments only, where a rule that is off has nothing to come back to.
     def unused_directive_offenses(path, directives, offenses, rules)
       return [] if directives.empty?
 
       active_rule_names = rules.map { _1.class.rule_name }
       linenos_by_rule = offenses.group_by(&:rule).transform_values { |rule_offenses| rule_offenses.filter_map(&:lineno).sort! }
       directives.filter_map do |directive|
-        unused = (directive.rule_names & active_rule_names).reject do |rule_name|
+        checked = directive.comments_only ? directive.rule_names : directive.rule_names & active_rule_names
+        unused = checked.reject do |rule_name|
           directive.linenos.cover?(linenos_by_rule[rule_name]&.bsearch { _1 >= directive.linenos.begin })
         end
         Offense.new(path, directive.lineno, "Directive", "Nothing to silence for #{unused.map { "`#{_1}`" }.join(", ")}") if unused.any?
       end
+    end
+
+    # For each structure line, whether it is a comment: a `/` or `/!` line, and the lines nested in one, such as a
+    # reason that goes on below its directive. A `/[if IE]` comment holds markup.
+    def comment_lines(document, structure_linenos)
+      comment_depth = nil
+      structure_linenos.map do |lineno|
+        line_depth = depth(document, lineno)
+        next true if comment_depth && line_depth > comment_depth
+
+        comment_depth = document.lines[lineno - 1].match?(Parser::COMMENT) ? line_depth : nil
+        !comment_depth.nil?
+      end
+    end
+
+    def depth(document, lineno)
+      document.outline[lineno]&.depth.to_i
     end
 
     # Each rule's silenced lines as sorted ranges that don't overlap: a template where every directive reaches the end

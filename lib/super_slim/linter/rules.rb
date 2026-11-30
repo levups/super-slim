@@ -200,7 +200,7 @@ module SuperSlim
           return [] if source.empty?
           return [offense(document, source.lines.size, "End the file with a newline")] unless source.end_with?("\n")
 
-          source.end_with?("\n\n") ? [offense(document, source.lines.size, "Remove the empty lines at the end of the file")] : []
+          source.match?(/\r?\n\r?\n\z/) ? [offense(document, source.lines.size, "Remove the empty lines at the end of the file")] : []
         end
       end
 
@@ -247,14 +247,31 @@ module SuperSlim
       class LineLength < Rule
         DEFAULTS = {enabled: true, max: 120}.freeze
 
+        # A disable comment is for the linter: naming LineLength for its long reason would also silence the next line.
+        # It counts as one when it names real rules only, and its reason may go on in lines nested below it.
         def offenses(document, _source)
           max = options[:max]
-          # A disable comment is for the linter: naming LineLength for its long reason would also silence the next line.
+          directive_depth = nil
           each_line(document).filter_map do |line, lineno|
-            next if line.length <= max || (document.outline[lineno]&.kind == :structure && line.match?(DISABLE_DIRECTIVE))
+            info = document.outline[lineno]
+            if info&.kind == :structure
+              directive_depth = nil if directive_depth && info.depth <= directive_depth
+              directive_depth = info.depth if directive_depth.nil? && directive?(line)
+              next if directive_depth == info.depth
+            end
+            next if line.length <= max || directive_depth
 
             offense(document, lineno, "Line is too long [#{line.length}/#{max}]")
           end
+        end
+
+        private
+
+        def directive?(line)
+          return false unless (directive = line.match(DISABLE_DIRECTIVE))
+
+          rule_names = directive[1].to_s.split(DIRECTIVE_REASON, 2).first.to_s.scan(/[^[:space:],]+/)
+          rule_names.any? && rule_names.all? { |name| Rules.all.any? { _1.rule_name == name } }
         end
       end
 
@@ -351,7 +368,10 @@ module SuperSlim
 
           # On the first line of code, below the comments where a disable comment goes.
           lineno = (1..document.lines.size).find { document.outline[_1]&.kind == :structure && !document.lines[_1 - 1].match?(Parser::CODE_COMMENT) }
-          [offense(document, lineno || [document.lines.size, 1].max, "Declare the partial's locals: `/# locals: (name:)`")]
+          # A partial of comments only renders nothing, and takes no local.
+          return [] unless lineno
+
+          [offense(document, lineno, "Declare the partial's locals: `/# locals: (name:)`")]
         end
       end
 
