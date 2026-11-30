@@ -31,7 +31,7 @@ than Slim and rendered it 2.3 times faster, with a quarter of the allocations:
 | Herb 0.11.2 | 6,228 | 20,822 | 830 |
 | Erubi 1.13.1 (ERB) | 58,046 | 73,005 | 115 |
 
-On whole apps, templates compile about five times faster: the 1,251 templates of a production Rails app take 71 ms
+On whole apps, templates compile about five times faster: the 1,251 templates of a production Rails app take 70.5 ms
 instead of 369 ms, and the 6,056 templates from 30 open-source projects that both engines compile take 423 ms
 instead of 2,218 ms. On 18 cores, with YJIT for both, the linter checks all 6,097 templates of those projects 10 times
 faster than slim-lint, and still takes about 11% less CPU time. The
