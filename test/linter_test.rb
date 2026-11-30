@@ -455,7 +455,28 @@ class LinterTest < Minitest::Test
 
   def test_disable_directive_silences_its_rules_on_the_next_line_and_reports_unknown_ones
     source = "﻿/ super-slim:disable ImageAlt, IframeTitle, Typo\n\nimg src=\"/a.webp\"\nimg src=\"/b.webp\"\n"
-    assert_offenses ["Directive:1", "ImageAlt:4"], source
+    assert_offenses ["Directive:1", "Directive:1", "ImageAlt:4"], source
+  end
+
+  def test_disable_directive_whose_rule_finds_nothing_is_reported
+    offenses = SuperSlim::Linter.new.call("show.html.slim", "/ super-slim:disable ImageAlt, IframeTitle, LineLength\nimg src=\"/a.webp\"\n")
+    assert_equal [[1, "Directive", "Nothing to silence for `IframeTitle`, `LineLength`"]], offenses.map { [_1.lineno, _1.rule, _1.message] }
+
+    assert_offenses [], "/ super-slim:disable ImageAlt\n/ super-slim:disable ImageAlt\nimg src=\"/a.webp\"\n"
+    assert_offenses [], "/ super-slim:disable LineLength\ndiv(\n  data-x=\"#{"x" * 130}\")\n"
+  end
+
+  def test_disable_directive_for_a_rule_that_is_off_here_is_not_reported
+    source = "/ super-slim:disable InlineStyles, ImageAlt\np Hello\n"
+    assert_equal [], SuperSlim::Linter.new({"ImageAlt" => {"enabled" => false}}).call("show.html.slim", source)
+    assert_equal [], SuperSlim::Linter.new({"ImageAlt" => {"exclude" => ["admin/**/*"]}}).call("admin/show.html.slim", source)
+  end
+
+  def test_disable_directive_takes_a_reason_after_two_dashes
+    assert_offenses [], "/ super-slim:disable ImageAlt -- decorative, the caption says it all\nimg src=\"/a.webp\"\n"
+    assert_offenses [], "/ super-slim:disable ImageAlt, -- decorative\nimg src=\"/a.webp\"\n"
+    assert_offenses ["Directive:1", "ImageAlt:2"], "/ super-slim:disable -- decorative\nimg src=\"/a.webp\"\n"
+    assert_offenses ["Directive:1", "ImageAlt:2"], "/ super-slim:disable ImageAlt--decorative\nimg src=\"/a.webp\"\n"
   end
 
   def test_disable_directive_covers_the_lines_its_line_goes_on_over
