@@ -2,7 +2,7 @@
 
 SuperSlim renders [Slim](https://github.com/slim-template/slim) templates in Ruby and Rails apps. Slim is a template
 language that writes HTML with indentation instead of closing tags, and SuperSlim is a new engine for it, written
-from scratch: your existing `.slim` files produce the same HTML, but they compile about ten times faster and
+from scratch: your existing `.slim` files produce the same HTML, but they compile about five times faster and
 render about twice as fast.
 
 It also comes with a formatter, a linter and a RuboCop plugin. All three read templates with the engine's own
