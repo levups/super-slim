@@ -2,6 +2,32 @@
 
 ## [Unreleased]
 
+## [3.10.0] — 2026-11-30
+
+The linter catches Ruby written into JavaScript, invalid HTML, accessibility gaps and Turbo mistakes, and finds `.super-slim.yml` from any subdirectory.
+
+**Breaking**
+- Nine new rules are on by default, so `super-slim lint` may report templates it passed before: UnsafeJavaScriptAttribute, DuplicateAttribute, NestedForms, BlockInParagraph, DetailsSummary, AriaHiddenFocusable, SvgAccessibleName, EmptyHeading and TurboPermanentId. `enabled: false` in `.super-slim.yml` turns one off.
+- `lint` and `format` read the nearest `.super-slim.yml` from the current directory up to the root of the repository, not only the current directory's: a configuration in a parent directory now applies, and its `include:` and `exclude:` match paths from its own directory.
+- A directory `lint` or `format` cannot read is reported and fails the run, instead of being skipped without a word.
+
+**New**
+- `--config PATH` (or `-c PATH`) names the configuration file for `lint` and `format`, and `--` ends the options.
+- UnsafeJavaScriptAttribute: Ruby in an `on*` attribute or a `javascript:` URL that doesn't go through `to_json`, which HTML escaping doesn't protect there.
+- UnsafeScriptInterpolation and ScriptNonce, off by default: `#{}` in `javascript:` blocks and `script` tags, and scripts without the Content Security Policy nonce.
+- DuplicateAttribute, NestedForms (`button_to` included), BlockInParagraph and DetailsSummary: HTML that fails to compile, or that browsers build otherwise than written.
+- AriaHiddenFocusable, SvgAccessibleName and EmptyHeading, plus Autofocus and GenericLinkText, off by default.
+- TurboPermanentId, plus RailsUjsAttributes, off by default, for apps moving from Rails UJS to Turbo.
+
+**Fixed**
+- A file name that is not valid UTF-8, or a run under the C locale, no longer crashes `lint` and `format`.
+- `.super-slim.yml`: keys YAML reads as `~` or `false`, entries under `classes:` and `attributes:` that are not names, and unknown presets, now for `format` too, are reported; a missing file, a FIFO, a broken symlink or UTF-16 gets a plain message; `version` no longer reads it; the RuboCop plugin falls back to the defaults when it is broken.
+- Errors reach stderr under `RUBYOPT=-W0`, and C1 controls, bidirectional overrides and backslashes are escaped in what `lint` prints.
+- `include:` and `exclude:` follow a path that reaches the project through a symlink, and GitHub annotations name a templates directory symlinked out of the workspace.
+- `--stdin`: `-h` prints the usage on stderr and gives the template back, a terminal is refused before anything is read, stdin is drained after an early error, and each wrong use gets its own message.
+- Disable comments skip `/!` comments and a reason continued on the lines below, no longer reach a line outside their block, and are reported when only comments follow for a rule that is off. LineLength exempts only comments that name real rules.
+- TrailingBlankLines reads CRLF endings, StrictLocals leaves a partial of comments only alone, and a source read as bytes or in another encoding no longer crashes RedundantDiv.
+
 ## [3.9.0] — 2026-11-30
 
 The linter writes JSON and GitHub annotations, reads a template from stdin for editors, and reports disable comments that no longer silence anything.
@@ -394,7 +420,8 @@ renders what Slim 5 renders with `format: :html, sort_attrs: false`, byte for by
 - Ruby 3.3 or later, every Ruby still maintained, Rails 8.0 or 8.1 for the railtie, and strscan 3.1.1 or later,
   newer than the one Ruby 3.3 ships.
 
-[Unreleased]: https://github.com/levups/super-slim/compare/v3.9.0...HEAD
+[Unreleased]: https://github.com/levups/super-slim/compare/v3.10.0...HEAD
+[3.10.0]: https://github.com/levups/super-slim/compare/v3.9.0...v3.10.0
 [3.9.0]: https://github.com/levups/super-slim/compare/v3.8.2...v3.9.0
 [3.8.2]: https://github.com/levups/super-slim/compare/v3.8.0...v3.8.2
 [3.8.0]: https://github.com/levups/super-slim/compare/v3.7.0...v3.8.0
