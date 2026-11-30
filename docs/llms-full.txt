@@ -156,7 +156,9 @@ super-slim format --check    # list the files that would change, and fail if the
 super-slim format app/views/posts
 ```
 
-`fmt` is an alias of `format`.
+`fmt` is an alias of `format`. For an editor's unsaved buffer, `super-slim format --stdin PATH` reads the template
+from stdin and writes it formatted to stdout, or unchanged, with the reason on stderr, when the formatter refuses it or the configuration is wrong.
+PATH names the template in messages; the file itself is never read.
 
 The formatter can't change what a page renders. Before writing a file, it compiles the old and the new version and
 compares the Ruby code they produce, using [Prism](https://github.com/ruby/prism). Line breaks, spaces, a trailing
@@ -231,6 +233,9 @@ agents. The link is `null` for a syntax error or a `disable` comment that silenc
 template that broke the linter. `--format text` prints only the lines, as outside GitHub Actions,
 for a step that reads them; `--format github` prints only the annotations.
 
+`super-slim lint --stdin PATH` lints the template on stdin as if it were saved at PATH: its name in the report, and
+the rules that `include:` and `exclude:` apply to it.
+
 The linter reads its settings from `.super-slim.yml`, in the directory you run it from. Its rules come from other
 linters, so most will look familiar:
 
@@ -283,13 +288,19 @@ Every rule accepts `include:` and `exclude:`, lists of glob patterns matched aga
 `.super-slim.yml` (`**/` matches any number of directories). A rule, an option or a setting the file misspells
 stops `lint` and `format` with an error that names it, rather than being ignored.
 
-A comment silences rules on the next tag or code line, blank lines and comments skipped, and on the lines it goes on
-over. The linter reports a rule name it doesn't know:
+A comment silences rules on the next tag or code line, blank lines and comments skipped, on the lines it goes on
+over, and on the comments in between (`/# locals:`), or to the end when only comments follow. What follows ` -- `
+is the reason, for whoever reads the template, and LineLength lets it run long:
 
 ```slim
-/ super-slim:disable ButtonType, InlineStyles
+/ super-slim:disable ButtonType, InlineStyles -- the dialog's own script styles and submits it
 button style="all: unset" Close
 ```
+
+The linter reports a comment that silences nothing: no rule name or one it doesn't know, no line after it, or a rule that
+finds nothing on that line, typically once the template is fixed, where the comment would hide the next real
+offense. A rule turned off, or that `include:` and `exclude:` keep away from the template, is not reported: it may
+be turned back on.
 
 The `bootstrap5` preset lists the classes and data attributes that Bootstrap 5.3 renamed, including the ones with
 breakpoints such as `text-md-right`. Its data attributes are only those of Bootstrap's own components
@@ -917,6 +928,8 @@ linters:
 ```
 
 Both print one line per file or offense, `path:line: [Rule] message` for the linter, and exit 0 when there is nothing to report, 1 otherwise, 64 on a usage error. In GitHub Actions, the linter follows its lines with one annotation per offense, shown on the pull request’s changed lines up to GitHub’s limit of 10 per step. `--format json` prints the offenses as one array (path, line, column where the line’s content starts, rule, message, link to the rule; the link is `null` for a syntax error or a `disable` comment that silences nothing, the line and column too for a template that broke the linter), `--format text` only the lines, for a step that reads them, `--format github` only the annotations.
+
+For an editor’s unsaved buffer, both read one template from stdin with `--stdin PATH`, PATH naming it in messages, and for the linter in `include:` and `exclude:`. The formatter writes it to stdout, unchanged when it refuses it, with the reason on stderr.
 
 ### Rules
 

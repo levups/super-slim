@@ -455,7 +455,60 @@ class LinterTest < Minitest::Test
 
   def test_disable_directive_silences_its_rules_on_the_next_line_and_reports_unknown_ones
     source = "﻿/ super-slim:disable ImageAlt, IframeTitle, Typo\n\nimg src=\"/a.webp\"\nimg src=\"/b.webp\"\n"
-    assert_offenses ["Directive:1", "ImageAlt:4"], source
+    offenses = SuperSlim::Linter.new.call("show.html.slim", source)
+    assert_equal [[1, "Directive", "`Typo` is not a rule of super-slim lint"], [1, "Directive", "Nothing to silence for `IframeTitle`"],
+      [4, "ImageAlt", "Describe the image with `alt`, or mark it decorative with `alt=\"\"`"]], offenses.map { [_1.lineno, _1.rule, _1.message] }
+  end
+
+  def test_disable_directive_whose_rule_finds_nothing_is_reported
+    offenses = SuperSlim::Linter.new.call("show.html.slim", "/ super-slim:disable ImageAlt, IframeTitle, LineLength\nimg src=\"/a.webp\"\n")
+    assert_equal [[1, "Directive", "Nothing to silence for `IframeTitle`, `LineLength`"]], offenses.map { [_1.lineno, _1.rule, _1.message] }
+
+    assert_offenses [], "/ super-slim:disable ImageAlt\n/ super-slim:disable ImageAlt\nimg src=\"/a.webp\"\n"
+    assert_offenses [], "/ super-slim:disable LineLength\ndiv(\n  data-x=\"#{"x" * 130}\")\n"
+  end
+
+  def test_disable_directive_for_a_rule_that_is_off_here_is_not_reported
+    source = "/ super-slim:disable InlineStyles, ImageAlt\np Hello\n"
+    assert_equal [], SuperSlim::Linter.new({"ImageAlt" => {"enabled" => false}}).call("show.html.slim", source)
+    assert_equal [], SuperSlim::Linter.new({"ImageAlt" => {"exclude" => ["admin/**/*"]}}).call("admin/show.html.slim", source)
+    assert_equal [], SuperSlim::Linter.new({"ImageAlt" => {"include" => ["shop/**/*"]}}).call("admin/show.html.slim", source)
+  end
+
+  def test_disable_directive_takes_a_reason_after_two_dashes
+    assert_offenses [], "/ super-slim:disable ImageAlt -- decorative, the caption says it all\nimg src=\"/a.webp\"\n"
+    assert_offenses [], "/ super-slim:disable ImageAlt, -- decorative\nimg src=\"/a.webp\"\n"
+    assert_offenses [], "/ super-slim:disable ImageAlt,-- decorative\nimg src=\"/a.webp\"\n"
+    assert_offenses ["Directive:1", "ImageAlt:2"], "/ super-slim:disable ImageAlt--decorative\nimg src=\"/a.webp\"\n"
+    assert_offenses [], "div\n  div\n    / super-slim:disable ImageAlt -- #{"decorative " * 12}reason\n    img src=\"/a.webp\"\n"
+  end
+
+  def test_disable_directive_silences_the_comments_after_it_but_not_its_own_text
+    assert_offenses [], "/ super-slim:disable UnusedLocals\n/# locals: (title:)\np Hi\n", path: "_card.html.slim"
+    linter = SuperSlim::Linter.new("StrictLocals" => {"enabled" => true})
+    assert_equal [[3, "StrictLocals"]], linter.call("_card.html.slim", "/ Card\n\np Hi\n").map { [_1.lineno, _1.rule] }
+    assert_equal [], linter.call("_card.html.slim", "/ Card\n/ super-slim:disable StrictLocals -- rendered by a gem\np Hi\n")
+    assert_offenses ["Directive:1", "TrailingWhitespace:1"], "/ super-slim:disable TrailingWhitespace \np Ho\n"
+    assert_offenses ["Directive:2", "TrailingWhitespace:3"], "p\n/ super-slim:disable TrailingWhitespace\n  note \np Ho\n"
+  end
+
+  def test_disable_directive_followed_by_comments_only_reaches_the_end
+    assert_offenses [], "p Hi\np Ho\n/ super-slim:disable TrailingBlankLines\n/ end of card\n\n\n"
+    assert_offenses [], "/ super-slim:disable UnusedLocals\n/# locals: (title:)\n", path: "_card.html.slim"
+  end
+
+  def test_disable_directive_naming_no_rule_is_reported
+    ["/ super-slim:disable -- decorative", "/ super-slim:disable", "/ super-slim:disable ,"].each do |directive|
+      offenses = SuperSlim::Linter.new.call("show.html.slim", "#{directive}\nimg src=\"/a.webp\"\n")
+      assert_equal [[1, "Directive", "Names no rule to silence"], [2, "ImageAlt", nil]],
+        offenses.map { [_1.lineno, _1.rule, (_1.message if _1.rule == "Directive")] }
+    end
+  end
+
+  def test_disable_directive_separates_rule_names_with_any_space_and_reaches_trailing_blank_lines
+    assert_offenses [], "/ super-slim:disable ImageAlt,\u00a0LineLength\nimg src=\"/a.webp\" title=\"#{"a" * 120}\"\n"
+    assert_offenses [], "/ super-slim:disable ImageAlt\u00a0--\u00a0decorative\nimg src=\"/a.webp\"\n"
+    assert_offenses [], "p Hi\n/ super-slim:disable TrailingBlankLines\np Ho\n\n\n"
   end
 
   def test_disable_directive_covers_the_lines_its_line_goes_on_over
