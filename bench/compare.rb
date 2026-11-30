@@ -133,7 +133,7 @@ def check_tool_run(tool, status)
   crashes = output.grep(tool.crash)
   return if tool.ok.include?(status.exitstatus) && crashes.empty?
 
-  rerun = [*tool.environment.map { "#{_1}=#{Shellwords.escape(_2)}" }, *("bundle exec" unless tool.unbundled), Shellwords.join(tool.command)].join(" ")
+  rerun = [*tool.environment.map { |name, value| "#{name}=#{Shellwords.escape(value)}" }, *("bundle exec" unless tool.unbundled), Shellwords.join(tool.command)].join(" ")
   abort [
     "#{tool.name}: #{status}, did not finish:", *crashes.first(5), *output.last(10),
     "Run #{rerun} to see why#{", or #{tool.hint}" if tool.hint}"

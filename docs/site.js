@@ -90,9 +90,10 @@ function renderHome(benchmarks) {
     tile(formatRatio(ratio.renderAllocations), "fewer allocations per render", `${named(benchmarks.engines, "SuperSlim").render_allocations} objects instead of ${named(benchmarks.engines, "Slim").render_allocations}`));
   if (ratio.lint) {
     const slimLint = benchmarks.tools.commands.find((command) => command.name.startsWith("slim-lint"));
-    // A percentage: "1.1×" would hide a gap this small.
-    built.push(tile(`${Math.round((1 - 1 / ratio.lint) * 100)}%`, "less CPU than slim-lint",
-      `${formatNumber(benchmarks.tools.templates)} templates: ${formatSeconds(named(benchmarks.tools.commands, "super-slim lint").milliseconds)} on ${benchmarks.tools.processors} cores, ${formatSeconds(slimLint.milliseconds)} for slim-lint on one`));
+    // A percentage, "1.1×" would hide a gap this small; and "more" when super-slim takes more, as it could on more cores.
+    const saved = Math.round((1 - 1 / ratio.lint) * 100);
+    built.push(tile(`${Math.abs(saved)}%`, saved >= 0 ? "less CPU than slim-lint" : "more CPU than slim-lint",
+      `${formatNumber(benchmarks.tools.templates)} templates: ${formatSeconds(named(benchmarks.tools.commands, "super-slim lint").cpu_milliseconds)} of CPU over ${benchmarks.tools.processors} cores, ${formatSeconds(slimLint.cpu_milliseconds)} for slim-lint on one`));
   }
   const corpusCount = benchmarks.corpora.length;
   // rake bench writes at most two: the app given in SUPER_SLIM_CORPUS and the open-source one.
@@ -142,8 +143,8 @@ function renderTools(benchmarks) {
   // SKIP_SLIM_LINT=1 leaves slim-lint out of the run, and then out of the note.
   const withSlimLint = tools.commands.some((command) => command.name.startsWith("slim-lint"));
   fill("#tools-note", withSlimLint
-    ? `super-slim splits the templates between ${tools.processors} processes, one per core; slim-lint uses one. CPU time adds up every process, so it compares the work itself. slim-lint runs with YJIT, as super-slim does, and without its RuboCop linter, which SuperSlim has no equivalent of. Median of 3 runs.`
-    : `super-slim splits the templates between ${tools.processors} processes, one per core. CPU time adds up every process. slim-lint was left out of this run. Median of 3 runs.`);
+    ? `super-slim splits the templates between ${tools.processors} processes, one per core; slim-lint uses one. CPU time adds up every process, so it compares the work itself. slim-lint runs with YJIT, as super-slim does, and without its RuboCop linter, which SuperSlim has no equivalent of. Wall time is the median of 3 runs, CPU time their mean.`
+    : `super-slim splits the templates between ${tools.processors} processes, one per core. CPU time adds up every process. slim-lint was left out of this run. Wall time is the median of 3 runs, CPU time their mean.`);
 }
 
 // A failed download and a rendering bug say different things, and both reach the console.
@@ -152,7 +153,7 @@ function attempt(render, note, benchmarks) {
     render(benchmarks);
   } catch (error) {
     console.error(error);
-    if (note) fill(note, "The benchmark numbers could not be shown: see docs/benchmarks.json in the repository.");
+    fill(note, "The benchmark numbers could not be shown: see docs/benchmarks.json in the repository.");
   }
 }
 
