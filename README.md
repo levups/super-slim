@@ -156,7 +156,7 @@ super-slim format app/views/posts
 ```
 
 `fmt` is an alias of `format`. For an editor's unsaved buffer, `super-slim format --stdin PATH` reads the template
-from stdin and writes it formatted to stdout, or unchanged, with the reason on stderr, when the formatter refuses it.
+from stdin and writes it formatted to stdout, or unchanged, with the reason on stderr, when the formatter refuses it or the configuration is wrong.
 PATH names the template in messages; the file itself is never read.
 
 The formatter can't change what a page renders. Before writing a file, it compiles the old and the new version and

@@ -33,7 +33,18 @@ module SuperSlim
       @environment = environment
     end
 
+    # An editor replaces its buffer with what `format --stdin` prints: when it stops before reading the template, on
+    # a usage or configuration error, the template goes back as it came.
     def call(arguments)
+      status = run(arguments)
+      formats_stdin = %w[format fmt].include?(arguments.first) && arguments.any? { _1 == "--stdin" || _1.start_with?("--stdin=") }
+      $stdout.write($stdin.read) if status == EX_USAGE && formats_stdin
+      status
+    end
+
+    private
+
+    def run(arguments)
       return puts(USAGE) || 0 if arguments.first == "help" || arguments.intersect?(HELP_OPTIONS)
 
       command, *arguments = arguments
@@ -62,8 +73,6 @@ module SuperSlim
       end
     end
 
-    private
-
     # `--format json` or `--format=json`, the last one winning: the format, nil when there is none, false when a value
     # is missing or unknown; then the other arguments.
     def extract_output_format(arguments)
@@ -81,13 +90,20 @@ module SuperSlim
       [output_format, remaining]
     end
 
-    # `--stdin PATH`, for an editor's unsaved buffer: PATH, nil without the option, false when PATH is missing or
-    # another path is given; then the other arguments.
+    # `--stdin PATH` or `--stdin=PATH`, for an editor's unsaved buffer: PATH, nil without the option, false when PATH
+    # is missing or empty, or another path or --stdin is given; then the other arguments. `--stdin=` takes a PATH that
+    # starts with a dash.
     def extract_stdin_path(arguments)
-      index = arguments.index("--stdin") or return [nil, arguments]
+      index = arguments.index { _1 == "--stdin" || _1.start_with?("--stdin=") } or return [nil, arguments]
       remaining = arguments.dup
-      _option, path = remaining.slice!(index, 2)
-      return [false, remaining] if path.nil? || path.start_with?("-") || remaining.any? { !_1.start_with?("-") }
+      if remaining[index].include?("=")
+        path = remaining.delete_at(index).split("=", 2).last
+      else
+        _option, path = remaining.slice!(index, 2)
+        path = nil if path&.start_with?("-")
+      end
+      others = remaining.any? { !_1.start_with?("-") || _1 == "--stdin" || _1.start_with?("--stdin=") }
+      return [false, remaining] if path.nil? || path.empty? || others
 
       [path, remaining]
     end
@@ -103,7 +119,7 @@ module SuperSlim
       rescue Error => exception
         return warn(printable(exception.message)) || EX_USAGE
       end
-      offenses = stdin_path ? lint_template(linter, stdin_path, $stdin.read) : Parallel.map(templates(paths)) { lint_template(linter, _1) }.flatten
+      offenses = stdin_path ? lint_template(linter, stdin_path) { $stdin.read } : Parallel.map(templates(paths)) { lint_template(linter, _1) }.flatten
       if output_formats == ["json"]
         rule_names = Linter::Rules.all.to_set(&:rule_name)
         puts json_report(offenses, rule_names)
@@ -116,8 +132,9 @@ module SuperSlim
     end
 
     # One template that breaks SuperSlim, a bug or a stack too deep, must not hide the offenses of the others.
-    def lint_template(linter, path, source = nil)
-      linter.call(path, source || File.read(path))
+    # The block reads a template that is not at its path, from stdin.
+    def lint_template(linter, path)
+      linter.call(path, block_given? ? yield : File.read(path))
     rescue StandardError, SystemStackError => exception
       [Linter::Offense.new(path, 0, "Error", "#{exception.class}: #{exception.message.lines.first&.strip}")]
     end
@@ -195,16 +212,17 @@ module SuperSlim
     # An editor replaces its buffer with stdout: a template the formatter refuses comes back unchanged. With --check,
     # stdout is the path of a template that would change, as for files.
     def format_stdin(formatter, path, check)
-      source = $stdin.read
-      formatted = formatter.call(source)
+      begin
+        source = $stdin.read
+        formatted = formatter.call(source)
+      rescue StandardError, SystemStackError => exception
+        $stdout.write(source) if source && !check
+        return warn(printable(text_path(refusal(path, exception)))) || 1
+      end
       return (formatted == source) ? 0 : puts(printable(text_path(path))) || 1 if check
 
       $stdout.write(formatted)
       0
-    rescue StandardError, SystemStackError => exception
-      $stdout.write(source) if source && !check
-      warn(printable(text_path(refusal(path, exception))))
-      1
     end
 
     def refusal(path, exception)

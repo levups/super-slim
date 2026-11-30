@@ -166,7 +166,7 @@ module SuperSlim
 
     # include: and exclude: globs match paths relative to `root`, the directory of .super-slim.yml.
     def initialize(options_by_rule_name = {}, root = Dir.pwd)
-      @root = File.join(File.expand_path(root), "")
+      @root = File.join(physical_path(File.expand_path(root)), "")
       @rules = Rules.all.filter_map do |rule_class|
         options = rule_class::DEFAULTS.merge(options_by_rule_name.fetch(rule_class.rule_name, {}).transform_keys(&:to_sym))
         options = with_preset(rule_class.rule_name, options) if options[:preset]
@@ -181,7 +181,11 @@ module SuperSlim
       lines = Parser.split_lines(source)
       document = Document.new(path:, lines:, nodes:, outline: parser.outline, line_by_node: parser.line_by_node,
         visits:, tag_visits: visits.select { |node,| node.is_a?(AST::Tag) })
-      relative_path = File.absolute_path(path).delete_prefix(@root)
+      # The path as written first: `app/views/shared` may link out of the project and still match `app/views/**`. Its
+      # physical form when the written one lies outside the root, an absolute path through a symlink to the project.
+      absolute_path = File.absolute_path(path)
+      absolute_path = physical_path(absolute_path) unless absolute_path.start_with?(@root)
+      relative_path = absolute_path.delete_prefix(@root)
       offenses = @rules.select { _1.applies_to?(relative_path) }.flat_map { _1.offenses(document, source) }
       disabled_rules_by_lineno, directive_offenses = disable_directives(document, source)
       # The layout rules ask for what `super-slim format` would do, which format off turns down.
@@ -200,6 +204,20 @@ module SuperSlim
     private
 
     BYTE_ORDER_MARK = "\xEF\xBB\xBF".b
+
+    # Through realpath as far as the directories exist: Dir.pwd is physical while a path may go through a symlink, and
+    # a template read from stdin may name a directory not created yet. The template itself is not followed.
+    def physical_path(path)
+      existing = path
+      missing = []
+      until File.directory?(existing) || existing == File.dirname(existing)
+        missing.unshift(File.basename(existing))
+        existing = File.dirname(existing)
+      end
+      File.join(File.realpath(existing), *missing)
+    rescue SystemCallError
+      path
+    end
 
     # A blank line, or one past the last, has no content: column 1. The byte order mark that opens a template is no
     # column at all. Counted in bytes, whatever the source's encoding: only ASCII spaces come before the content.
