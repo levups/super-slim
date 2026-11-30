@@ -25,16 +25,16 @@ than Slim and rendered it 2.4 times faster, with a quarter of the allocations:
 
 | Engine | Compiles per second | Renders per second | Objects allocated per render |
 |---|---:|---:|---:|
-| SuperSlim 3.8.2 | 16,706 | 72,237 | 111 |
-| Slim 5.2.2 | 1,603 | 30,588 | 480 |
-| Haml 7.5.2 | 1,862 | 45,140 | 471 |
-| Herb 0.11.2 | 6,628 | 21,491 | 830 |
-| Erubi 1.13.1 (ERB) | 62,934 | 75,278 | 115 |
+| SuperSlim 3.8.2 | 15,898 | 75,081 | 111 |
+| Slim 5.2.2 | 1,510 | 31,673 | 480 |
+| Haml 7.5.2 | 1,786 | 44,202 | 471 |
+| Herb 0.11.2 | 6,700 | 21,074 | 830 |
+| Erubi 1.13.1 (ERB) | 60,670 | 73,374 | 115 |
 
-On whole apps, templates compile about five times faster: the 1,251 templates of a production Rails app take 67 ms
-instead of 352 ms, and the 6,056 templates from 30 open-source projects that both engines compile take 423 ms
-instead of 2,078 ms. On 18 cores, with YJIT for both, the linter checks all 6,097 templates of those projects 9 times
-faster than slim-lint, and still takes about 13% less CPU time. The
+On whole apps, templates compile about five times faster: the 1,251 templates of a production Rails app take 66 ms
+instead of 368 ms, and the 6,056 templates from 30 open-source projects that both engines compile take 407 ms
+instead of 2,149 ms. On 18 cores, with YJIT for both, the linter checks all 6,097 templates of those projects 10 times
+faster than slim-lint, and still takes about 12% less CPU time. The
 [benchmarks page](https://levups.github.io/super-slim/benchmarks.html) has the charts and the steps to reproduce them.
 
 ## Installation

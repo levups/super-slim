@@ -7,41 +7,41 @@
     {
       "name": "SuperSlim",
       "version": "3.8.2",
-      "compiles_per_second": 16706,
+      "compiles_per_second": 15898,
       "compile_allocations": 386,
-      "renders_per_second": 72237,
+      "renders_per_second": 75081,
       "render_allocations": 111
     },
     {
       "name": "Slim",
       "version": "5.2.2",
-      "compiles_per_second": 1603,
+      "compiles_per_second": 1510,
       "compile_allocations": 8667,
-      "renders_per_second": 30588,
+      "renders_per_second": 31673,
       "render_allocations": 480
     },
     {
       "name": "Haml",
       "version": "7.5.2",
-      "compiles_per_second": 1862,
+      "compiles_per_second": 1786,
       "compile_allocations": 7266,
-      "renders_per_second": 45140,
+      "renders_per_second": 44202,
       "render_allocations": 471
     },
     {
       "name": "Erubi",
       "version": "1.13.1",
-      "compiles_per_second": 62934,
+      "compiles_per_second": 60670,
       "compile_allocations": 161,
-      "renders_per_second": 75278,
+      "renders_per_second": 73374,
       "render_allocations": 115
     },
     {
       "name": "Herb",
       "version": "0.11.2",
-      "compiles_per_second": 6628,
+      "compiles_per_second": 6700,
       "compile_allocations": 2233,
-      "renders_per_second": 21491,
+      "renders_per_second": 21074,
       "render_allocations": 830
     }
   ],
@@ -56,13 +56,13 @@
       "engines": [
         {
           "name": "SuperSlim",
-          "milliseconds": 67.2,
-          "allocations": 294239
+          "milliseconds": 66.2,
+          "allocations": 294231
         },
         {
           "name": "Slim",
-          "milliseconds": 352,
-          "allocations": 5863382
+          "milliseconds": 368,
+          "allocations": 5862644
         }
       ]
     },
@@ -72,13 +72,13 @@
       "engines": [
         {
           "name": "SuperSlim",
-          "milliseconds": 423,
-          "allocations": 1715517
+          "milliseconds": 407,
+          "allocations": 1715513
         },
         {
           "name": "Slim",
-          "milliseconds": 2078,
-          "allocations": 35891175
+          "milliseconds": 2149,
+          "allocations": 35890695
         }
       ]
     }
@@ -89,18 +89,18 @@
     "commands": [
       {
         "name": "super-slim lint",
-        "milliseconds": 506,
-        "cpu_milliseconds": 4173
+        "milliseconds": 488,
+        "cpu_milliseconds": 4131
       },
       {
         "name": "super-slim format --check",
-        "milliseconds": 519,
-        "cpu_milliseconds": 5550
+        "milliseconds": 532,
+        "cpu_milliseconds": 5570
       },
       {
         "name": "slim-lint 0.37.0",
-        "milliseconds": 4785,
-        "cpu_milliseconds": 4779
+        "milliseconds": 4745,
+        "cpu_milliseconds": 4715
       }
     ]
   }
