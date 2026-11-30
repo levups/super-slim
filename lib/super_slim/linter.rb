@@ -80,8 +80,8 @@ module SuperSlim
     CONFIG_FILE = ".super-slim.yml"
     # Each rule has an entry there, its name as the fragment: `rake docs` writes them.
     RULES_URL = "https://levups.github.io/super-slim/tools.html"
-    DISABLE_DIRECTIVE = %r{\A﻿?\s*/\s*super-slim:disable\s+(\S.*?)\s*\z}
-    DIRECTIVE_REASON = /(?:\A|\s)--(?:\s|\z)/
+    DISABLE_DIRECTIVE = %r{\A﻿?\s*/\s*super-slim:disable(?:\s+(.*?))?\s*\z}
+    DIRECTIVE_REASON = /(?:\A|[\s,])--(?:\s|\z)/
     DisableDirective = Data.define(:lineno, :rule_names, :linenos)
     # The layout rules: what `super-slim format` rewrites.
     LAYOUT_RULE_NAMES = %w[Indentation Tab TrailingWhitespace EmptyLines ControlStatementSpacing RedundantDiv].freeze
@@ -229,9 +229,9 @@ module SuperSlim
       structure_linenos = (1..document.lines.size).select { document.outline[_1]&.kind == :structure }
       known_rule_names = Rules.all.map(&:rule_name)
       structure_linenos.each_with_index do |lineno, index|
-        next unless (text = document.lines[lineno - 1][DISABLE_DIRECTIVE, 1])
+        next unless (directive = document.lines[lineno - 1].match(DISABLE_DIRECTIVE))
 
-        rule_names = text.split(DIRECTIVE_REASON, 2).first.to_s.scan(/[^\s,]+/).uniq
+        rule_names = directive[1].to_s.split(DIRECTIVE_REASON, 2).first.to_s.scan(/[^[:space:],]+/).uniq
         next offenses << Offense.new(document.path, lineno, "Directive", "Names no rule to silence") if rule_names.empty?
 
         (rule_names - known_rule_names).each do |rule_name|
@@ -240,7 +240,7 @@ module SuperSlim
         target_index = (index + 1...structure_linenos.size).find { !document.lines[structure_linenos[_1] - 1].match?(Parser::CODE_COMMENT) }
         next offenses << Offense.new(document.path, lineno, "Directive", "No line follows to silence") unless target_index
 
-        next_lineno = structure_linenos[target_index + 1] || (document.lines.size + 1)
+        next_lineno = structure_linenos[target_index + 1] || (source.lines.size + 1)
         directives << DisableDirective.new(lineno, rule_names & known_rule_names, structure_linenos[target_index]...next_lineno)
       end
       [directives, offenses]
@@ -249,6 +249,8 @@ module SuperSlim
     # A rule turned off, or whose include: and exclude: leave this template out, may come back: its directive stays
     # unreported.
     def unused_directive_offenses(path, directives, offenses, active_rule_names)
+      return [] if directives.empty?
+
       found = offenses.to_set { [_1.rule, _1.lineno] }
       directives.filter_map do |directive|
         unused = (directive.rule_names & active_rule_names).reject do |rule_name|

@@ -296,7 +296,7 @@ over. What follows ` -- ` is the reason, for whoever reads the template:
 button style="all: unset" Close
 ```
 
-The linter reports a comment that silences nothing: a rule name it doesn't know, no line after it, or a rule that
+The linter reports a comment that silences nothing: no rule name or one it doesn't know, no line after it, or a rule that
 finds nothing on that line, typically once the template is fixed, where the comment would hide the next real
 offense. A rule turned off, or that `include:` and `exclude:` keep away from the template, is not reported: it may
 be turned back on.
