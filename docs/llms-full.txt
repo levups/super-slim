@@ -20,21 +20,21 @@ template renders and again after you edit it in development. Then it runs that c
 makes both cheaper.
 
 `bench/compare.rb` renders the same blog page (24 post cards) with five engines and checks that they all produce
-the same HTML. On the last run (November 2026, Ruby 4.0 with YJIT), SuperSlim compiled the page 10 times faster
-than Slim and rendered it 2.4 times faster, with a quarter of the allocations:
+the same HTML. On the last run (November 2026, Ruby 4.0 with YJIT), SuperSlim compiled the page 11 times faster
+than Slim and rendered it 2.3 times faster, with a quarter of the allocations:
 
 | Engine | Compiles per second | Renders per second | Objects allocated per render |
 |---|---:|---:|---:|
-| SuperSlim 3.8.2 | 15,898 | 75,081 | 111 |
-| Slim 5.2.2 | 1,510 | 31,673 | 480 |
-| Haml 7.5.2 | 1,786 | 44,202 | 471 |
-| Herb 0.11.2 | 6,700 | 21,074 | 830 |
-| Erubi 1.13.1 (ERB) | 60,670 | 73,374 | 115 |
+| SuperSlim 3.9.0 | 15,772 | 73,507 | 111 |
+| Slim 5.2.2 | 1,444 | 31,640 | 480 |
+| Haml 7.5.2 | 1,651 | 44,080 | 471 |
+| Herb 0.11.2 | 6,228 | 20,822 | 830 |
+| Erubi 1.13.1 (ERB) | 58,046 | 73,005 | 115 |
 
-On whole apps, templates compile about five times faster: the 1,251 templates of a production Rails app take 66 ms
-instead of 368 ms, and the 6,056 templates from 30 open-source projects that both engines compile take 407 ms
-instead of 2,149 ms. On 18 cores, with YJIT for both, the linter checks all 6,097 templates of those projects 10 times
-faster than slim-lint, and still takes about 12% less CPU time. The
+On whole apps, templates compile about five times faster: the 1,251 templates of a production Rails app take 71 ms
+instead of 369 ms, and the 6,056 templates from 30 open-source projects that both engines compile take 423 ms
+instead of 2,218 ms. On 18 cores, with YJIT for both, the linter checks all 6,097 templates of those projects 10 times
+faster than slim-lint, and still takes about 11% less CPU time. The
 [benchmarks page](https://levups.github.io/super-slim/benchmarks.html) has the charts and the steps to reproduce them.
 
 ## Installation
