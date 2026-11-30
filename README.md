@@ -225,15 +225,15 @@ On the formatted template above, it still finds the image without a text alterna
 _card.html.slim:6: [ImageAlt] Describe the image with `alt`, or mark it decorative with `alt=""`
 ```
 
+`super-slim lint --stdin PATH` lints the template on stdin as if it were saved at PATH: its name in the report, and
+the rules that `include:` and `exclude:` apply to it.
+
 In GitHub Actions, these lines are followed by one annotation per offense, which GitHub shows on the pull
 request's changed lines, up to its limit of 10 per step. `--format json` prints one array of offenses, each with its
 path, line, column (where the line's content starts), rule, message and the link to the rule, for scripts and coding
 agents. The link is `null` for a syntax error or a `disable` comment that silences nothing, and the line and column too for a
 template that broke the linter. `--format text` prints only the lines, as outside GitHub Actions,
 for a step that reads them; `--format github` prints only the annotations.
-
-`super-slim lint --stdin PATH` lints the template on stdin as if it were saved at PATH: its name in the report, and
-the rules that `include:` and `exclude:` apply to it.
 
 The linter reads its settings from the nearest `.super-slim.yml`, in the directory you run it from or the closest
 one above it, up to the root of the repository; `--config PATH` (or `-c PATH`) names another file, for `format`

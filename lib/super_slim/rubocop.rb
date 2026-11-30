@@ -97,9 +97,12 @@ module SuperSlim
         end
       end
 
+      # A broken configuration is `super-slim lint`'s to report: here it would stop RuboCop on every template.
       def tailwind_classes?
         configuration = Linter.configuration
         configuration.key?("tailwind_classes") ? configuration["tailwind_classes"] : SuperSlim.tailwind_classes
+      rescue Error, SystemCallError
+        SuperSlim.tailwind_classes
       end
 
       def interpolations(text)

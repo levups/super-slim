@@ -235,13 +235,195 @@ class CLITest < Minitest::Test
   end
 
   def test_stdin_takes_one_path_and_no_other
-    [%w[lint --stdin], %w[lint --stdin a.slim b.slim], %w[format b.slim --stdin a.slim], %w[format --stdin --check a.slim],
-      ["lint", "--stdin", ""], %w[lint --stdin=], %w[lint --stdin a.slim --stdin=b.slim]].each do |arguments|
+    {
+      %w[lint --stdin] => "--stdin takes the path of the template",
+      ["lint", "--stdin", ""] => "--stdin takes the path of the template",
+      %w[lint --stdin=] => "--stdin takes the path of the template",
+      %w[format --stdin --check a.slim] => "--stdin takes the path of the template",
+      %w[lint --stdin a.slim b.slim] => "--stdin reads one template: b.slim is a path too",
+      %w[format b.slim --stdin a.slim] => "--stdin reads one template: b.slim is a path too",
+      %w[lint --stdin a.slim -- b.slim] => "--stdin reads one template: b.slim is a path too",
+      %w[lint --stdin a.slim --stdin=b.slim] => "--stdin is given twice"
+    }.each do |arguments, message|
       status, output, errors = run_cli_with_errors(*arguments, stdin: "p Hello\n")
 
       assert_equal [SuperSlim::CLI::EX_USAGE, (arguments == %w[format b.slim --stdin a.slim]) ? "p Hello\n" : ""], [status, output], arguments.join(" ")
-      assert_match "--stdin takes the path of the template, and no other path", errors
+      assert_equal message, errors.lines.first.chomp, arguments.join(" ")
     end
+  end
+
+  def test_help_with_stdin_goes_to_stderr_and_gives_the_template_back
+    assert_equal [0, "p Hello\n", SuperSlim::CLI::USAGE], run_cli_with_errors("format", "--stdin", "a.slim", "-h", stdin: "p Hello\n")
+    assert_equal [0, "", SuperSlim::CLI::USAGE], run_cli_with_errors("lint", "--stdin", "a.slim", "--help", stdin: "p Hello\n")
+  end
+
+  def test_lint_stdin_drains_what_it_did_not_read
+    stdin = StringIO.new("p Hello\n")
+    original_stdin, original_stderr = $stdin, $stderr
+    $stdin, $stderr = stdin, StringIO.new
+    assert_equal SuperSlim::CLI::EX_USAGE, SuperSlim::CLI.new(environment: {}).call(%w[lint --stdin a.slim --nope])
+    assert_predicate stdin, :eof?
+  ensure
+    $stdin, $stderr = original_stdin, original_stderr
+  end
+
+  def test_stdin_refuses_a_terminal
+    original_stdin = $stdin
+    $stdin = StringIO.new("p Hello\n")
+    def $stdin.tty? = true
+    assert_output("", /\A--stdin reads a template piped to it, not typed in a terminal\n/) do
+      assert_equal SuperSlim::CLI::EX_USAGE, SuperSlim::CLI.new(environment: {}).call(%w[format --stdin a.slim])
+    end
+  ensure
+    $stdin = original_stdin
+  end
+
+  def test_double_dash_ends_the_options
+    in_templates("p Hello\n") do
+      File.write("-x.slim", "p Hello \n")
+      status, output = run_cli("lint", "--", "-x.slim")
+
+      assert_equal 1, status
+      assert_match(/\A-x\.slim:1: \[TrailingWhitespace\]/, output)
+      File.write("-y.slim", "ul\n   li Home\n")
+      assert_equal [1, "-y.slim\n"], run_cli("format", "--check", "--", "-y.slim")
+    end
+  end
+
+  def test_version_needs_no_configuration
+    in_templates("p Hello\n") do
+      File.write(".super-slim.yml", "linters: 5\n")
+
+      assert_equal [0, "#{SuperSlim::VERSION}\n"], run_cli("version")
+    end
+  end
+
+  def test_errors_reach_stderr_under_w0
+    in_templates("p Hello\n") do
+      File.write(".super-slim.yml", "linters: 5\n")
+      output, status = Open3.capture2e({"RUBYOPT" => "-W0"}, RbConfig.ruby, "-I", File.expand_path("../lib", __dir__),
+        File.expand_path("../exe/super-slim", __dir__), "lint")
+
+      assert_equal [64, ".super-slim.yml: `linters` must be a mapping\n"], [status.exitstatus, output]
+    end
+  end
+
+  # DetailsSummary's message is not ASCII: it meets the path in every output.
+  def test_paths_that_are_not_utf8_or_read_under_the_c_locale
+    in_templates("p Hello\n") do
+      FileUtils.mkdir_p("é")
+      File.write("é/caf\xE9.slim".b, "details\n  p Hi\n")
+      File.write("é/café.slim", "details\n  p Hi\n")
+      [{"LC_ALL" => "C", "LANG" => "C"}, {"LC_ALL" => "C.UTF-8"}].each do |locale|
+        %w[text json github].each do |output_format|
+          output, status = Open3.capture2e(locale, RbConfig.ruby, "-I", File.expand_path("../lib", __dir__),
+            File.expand_path("../exe/super-slim", __dir__), "lint", "--format", output_format, "é")
+
+          assert_equal 1, status.exitstatus, "#{locale} #{output_format}: #{output}"
+          assert_equal 2, output.force_encoding(Encoding::UTF_8).scrub.scan("Give `details`").size, "#{locale} #{output_format}: #{output}"
+        end
+      end
+      assert_equal 1, run_cli("lint", ".").first
+    end
+  end
+
+  # Root reads every directory: Dir.children is made to refuse instead.
+  def test_unreadable_directories_are_reported_and_fail
+    in_templates("p Hello\n") do
+      FileUtils.mkdir_p("locked/deeper")
+      children = Dir.method(:children)
+      Dir.define_singleton_method(:children) { |directory| directory.end_with?("locked") ? raise(Errno::EACCES, directory) : children.call(directory) }
+      status, _, errors = run_cli_with_errors("lint", ".")
+
+      assert_equal 1, status
+      assert_equal "./locked: Permission denied\n", errors
+      assert_equal [1, "", "locked: Permission denied\n"], run_cli_with_errors("format", "--check", "locked")
+    ensure
+      Dir.define_singleton_method(:children, children)
+    end
+  end
+
+  def test_an_entry_that_cannot_be_read_while_walking_is_reported
+    in_templates("p Hello\n") do
+      File.write("gone.slim", "p Hello\n")
+      lstat = File.method(:lstat)
+      File.define_singleton_method(:lstat) { |path| path.end_with?("gone.slim") ? raise(Errno::ENOENT, path) : lstat.call(path) }
+      status, _, errors = run_cli_with_errors("lint", ".")
+
+      assert_equal [1, "./gone.slim: No such file or directory\n"], [status, errors]
+    ensure
+      File.define_singleton_method(:lstat, lstat)
+    end
+  end
+
+  def test_configuration_names_that_yaml_reads_as_nil_or_false_and_mappings_of_other_things
+    {
+      "~:\n  x: 1\n" => ".super-slim.yml: `~` is not a setting",
+      "no: 1\n" => ".super-slim.yml: `false` is not a setting",
+      "linters:\n  LineLength:\n    ~: 1\n" => ".super-slim.yml: `~` is not an option of LineLength",
+      "linters:\n  DeprecatedClasses:\n    classes:\n      1: x\n" => ".super-slim.yml: `DeprecatedClasses: classes` must map names to names",
+      "linters:\n  DeprecatedAttributes:\n    attributes:\n      data-x: [a]\n" => ".super-slim.yml: `DeprecatedAttributes: attributes` must map names to names"
+    }.each do |configuration, message|
+      in_templates("p Hello\n") do
+        File.write(".super-slim.yml", configuration)
+        status, _, errors = run_cli_with_errors("lint", ".")
+
+        assert_equal SuperSlim::CLI::EX_USAGE, status, configuration
+        assert_equal message, errors[0, message.size], configuration
+      end
+    end
+  end
+
+  def test_a_configuration_that_is_no_utf8_text_or_no_file
+    in_templates("p Hello\n") do
+      File.binwrite(".super-slim.yml", "\xFF\xFEl\x00i\x00".b)
+      assert_equal [SuperSlim::CLI::EX_USAGE, "", ".super-slim.yml: not UTF-8 text\n"], run_cli_with_errors("lint", ".")
+
+      assert_equal [SuperSlim::CLI::EX_USAGE, "", "missing.yml: no such file\n"], run_cli_with_errors("lint", "--config", "missing.yml", ".")
+
+      File.delete(".super-slim.yml")
+      File.symlink("missing.yml", ".super-slim.yml")
+      assert_equal [SuperSlim::CLI::EX_USAGE, "", ".super-slim.yml: not a file\n"], run_cli_with_errors("lint", ".")
+
+      File.delete(".super-slim.yml")
+      File.mkfifo(".super-slim.yml")
+      assert_equal [SuperSlim::CLI::EX_USAGE, "", ".super-slim.yml: not a file\n"], run_cli_with_errors("lint", ".")
+
+      File.delete(".super-slim.yml")
+      File.write(".super-slim.yml", "\uFEFFlinters:\n  LineLength:\n    max: 3\n")
+      assert_equal 1, run_cli("lint", ".").first
+    end
+  end
+
+  def test_include_and_exclude_follow_a_path_that_reaches_the_project_through_a_symlink
+    in_templates("p Hello\n") do |directory|
+      File.write(".super-slim.yml", "linters:\n  TrailingWhitespace:\n    exclude: [\"mailers/**/*\"]\n")
+      FileUtils.mkdir_p("mailers")
+      File.write("mailers/welcome.slim", "p Hello \n")
+      Dir.mktmpdir do |links|
+        File.symlink(directory, File.join(links, "project"))
+
+        assert_equal [0, ""], run_cli("lint", File.join(links, "project", "mailers", "welcome.slim"))
+      end
+    end
+  end
+
+  def test_github_annotations_name_a_templates_directory_symlinked_out_of_the_workspace
+    in_templates("p Hello\n") do |directory|
+      Dir.mktmpdir do |outside|
+        File.write(File.join(outside, "card.slim"), "p Hello \n")
+        File.symlink(outside, File.join(directory, "shared"))
+        _, output = run_cli("lint", "--format", "github", "shared/card.slim", environment: {"GITHUB_WORKSPACE" => directory})
+
+        assert_includes output, "::error file=shared/card.slim,line=1,"
+      end
+    end
+  end
+
+  def test_printable_escapes_c1_controls_bidi_overrides_and_backslashes
+    cli = SuperSlim::CLI.new(environment: {})
+    assert_equal "a\\u0085b\\u202Ec\\\\d", cli.send(:printable, "a\u0085b\u202Ec\\d")
+    assert_equal "caf\uFFFD", cli.send(:printable, "caf\xE9".b)
   end
 
   def test_fmt_check_lists_templates_to_reformat_without_writing_them
@@ -297,9 +479,10 @@ class CLITest < Minitest::Test
     in_templates("p Hello\n") do |directory|
       File.write(File.join(directory, ".super-slim.yml"), "linters:\n  DeprecatedClasses:\n    preset: bootstrap4\n")
 
-      assert_output("", "DeprecatedClasses: unknown preset `bootstrap4`, use one of: bootstrap5\n") do
+      assert_output("", ".super-slim.yml: DeprecatedClasses: unknown preset `bootstrap4`, use one of: bootstrap5\n") do
         assert_equal SuperSlim::CLI::EX_USAGE, SuperSlim::CLI.new.call(["lint", "."])
       end
+      assert_output("", /unknown preset/) { assert_equal SuperSlim::CLI::EX_USAGE, SuperSlim::CLI.new.call(["format", "--check", "."]) }
     end
   end
 
