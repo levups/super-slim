@@ -350,20 +350,27 @@ module SuperSlim
           offenses << Offense.new(document.path, lineno, "Directive", "`#{rule_name}` is not a rule of super-slim lint")
         end
         first_lineno = structure_linenos[index + 1]
-        target_index = code_index_from[index + 1]
-        # The end of its block: a line further out is not the one the comment was written above.
-        if first_lineno.nil? || (target_index && depth(document, structure_linenos[target_index]) < depth(document, lineno))
+        # At the end of its block: a line further out is not the one the comment was written above.
+        if first_lineno.nil? || depth(document, first_lineno) < depth(document, lineno)
           next offenses << Offense.new(document.path, lineno, "Directive", "No line follows to silence")
         end
 
-        next_lineno = (structure_linenos[target_index + 1] if target_index) || end_lineno
-        directives << DisableDirective.new(lineno, rule_names & known_rule_names, first_lineno...next_lineno, target_index.nil?)
+        target_index = code_index_from[index + 1]
+        # Only comments up to the end of its block, or of the template: the directive reaches those comments.
+        if target_index.nil? || depth(document, structure_linenos[target_index]) < depth(document, lineno)
+          next_lineno = target_index ? structure_linenos[target_index] : end_lineno
+          next directives << DisableDirective.new(lineno, rule_names & known_rule_names, first_lineno...next_lineno, true)
+        end
+
+        next_lineno = structure_linenos[target_index + 1] || end_lineno
+        directives << DisableDirective.new(lineno, rule_names & known_rule_names, first_lineno...next_lineno, false)
       end
       [directives, offenses]
     end
 
     # A rule turned off, or whose include: and exclude: leave this template out, may come back: its directive stays
-    # unreported. Not one followed by comments only, where a rule that is off has nothing to come back to.
+    # unreported. Not one followed by comments only, which is reported for a rule that is off too: it silences
+    # nothing, and only a rule that reads comments, such as LineLength, could find something there once back on.
     def unused_directive_offenses(path, directives, offenses, rules)
       return [] if directives.empty?
 

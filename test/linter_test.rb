@@ -763,6 +763,7 @@ class LinterTest < Minitest::Test
   def test_disable_directive_at_the_end_of_a_block_silences_nothing_outside_it
     assert_offenses ["Directive:3", "ImageAlt:4"], "div\n  p a\n  / super-slim:disable ImageAlt\nimg src=\"/a.webp\"\n"
     assert_offenses ["Directive:3", "ImageAlt:5"], "div\n  p a\n  / super-slim:disable ImageAlt\n  / note\nimg src=\"/a.webp\"\n"
+    assert_offenses [], "div\n  p a\n  / super-slim:disable LineLength\n  / #{"x" * 130}\np b\n"
   end
 
   def test_disable_directive_followed_by_comments_only_is_reported_for_a_rule_that_is_off
