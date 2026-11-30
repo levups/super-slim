@@ -17,6 +17,15 @@ module SuperSlim
       class Rule
         DEFAULTS = {enabled: true}.freeze
         GLOB_FLAGS = File::FNM_PATHNAME | File::FNM_EXTGLOB | File::FNM_DOTMATCH
+        # 2026-11: for Prism 0.19 (Ruby 3.3), which has no `encoding: false`: each `:` or `=` after `coding` in a comment
+        # on the first line, which Prism reads as the source's encoding.
+        MAGIC_ENCODING = /(?:\A[ \t]*#|(?!\A)\G)[^\n]*?coding[ \t\v\f\r]*\K[:=]/i
+        # Tried rather than read from the version: Prism 0.19's FFI backend takes the option and ignores it.
+        IGNORES_MAGIC_ENCODING = begin
+          Prism.parse("# encoding: us-ascii\nCafé", encoding: false).value.slice.encoding == Encoding::UTF_8
+        rescue TypeError
+          false
+        end
 
         # Not memoized: a Ractor other than the main one can't set a class's instance variable.
         def self.rule_name
@@ -132,12 +141,22 @@ module SuperSlim
         # Prism reads a `- if` or `- each do` line without its `end`, as it reads code with errors: the tree it gives
         # holds the calls written.
         def each_prism_node(code_or_node)
-          stack = [code_or_node.is_a?(String) ? Prism.parse(code_or_node).value : code_or_node]
+          stack = [code_or_node.is_a?(String) ? prism_as_utf8(:parse, code_or_node).value : code_or_node]
           until stack.empty?
             node = stack.pop
             yield node
             stack.concat(node.compact_child_nodes)
           end
+        end
+
+        # `# encoding: us-ascii` on the first line of a `ruby:` block makes Prism read the code in that encoding and
+        # split a name like `Café` in two. Slim compiles the block into the template, where Ruby reads it as UTF-8:
+        # Prism is told to as well. `method` is `:parse` or `:lex`.
+        def prism_as_utf8(method, code)
+          return Prism.public_send(method, code, encoding: false) if IGNORES_MAGIC_ENCODING
+
+          # 2026-11: Prism 0.19 (Ruby 3.3) has no `encoding: false`: the comment's `:` is blunted, offsets kept.
+          Prism.public_send(method, code.match?(MAGIC_ENCODING) ? code.gsub(MAGIC_ENCODING, " ") : code)
         end
       end
 
@@ -350,7 +369,7 @@ module SuperSlim
           variable_by_line = {}
           return variable_by_line unless code.include?("@")
 
-          Prism.lex(code).value.each do |token,|
+          prism_as_utf8(:lex, code).value.each do |token,|
             # An `@` that no name follows is lexed as one too: `@<%= name %>` in a generator's template.
             next unless token.type == :INSTANCE_VARIABLE && token.value != "@"
 
@@ -1063,11 +1082,12 @@ module SuperSlim
       # Matched by method name: an off-by-default rule, since a few of these also run on arrays.
       class DatabaseQueries < Rule
         DEFAULTS = {enabled: false}.freeze
-        QUERY_METHODS = %i[where find_by find_by! pluck pick exists? find_each find_in_batches in_batches].to_set.freeze
+        QUERY_METHODS = %i[where find_by find_by! find_sole_by first! last! take! pluck pick average exists? find_each find_in_batches
+          in_batches].to_set.freeze
         # Called on a constant, these read a model's table: `Tag.order(:name)`.
-        RELATION_METHODS = %i[all order limit includes joins].to_set.freeze
+        RELATION_METHODS = %i[all order limit includes preload eager_load joins distinct].to_set.freeze
         # These too, unless the constant holds a value, which arrays and hashes answer as well.
-        ENUMERABLE_METHODS = %i[find first last count sum minimum maximum].to_set.freeze
+        ENUMERABLE_METHODS = %i[find first last take sole count sum minimum maximum].to_set.freeze
         CAPITALS = /\A\p{Lu}[\p{Lu}\d_]*\z/
 
         def offenses(document, _source)
@@ -1095,17 +1115,42 @@ module SuperSlim
 
           constant = receiver.is_a?(Prism::ConstantReadNode) || receiver.is_a?(Prism::ConstantPathNode)
           if QUERY_METHODS.include?(node.name)
-            constant ? "#{utf8(receiver.slice)}.#{node.name}" : node.name.to_s
+            # `average` always names a column: `stats.average` is someone else's.
+            return if node.name == :average && node.arguments.nil?
+
+            constant ? labelled(receiver, node) : node.name.to_s
           elsif constant && (RELATION_METHODS.include?(node.name) ||
               (ENUMERABLE_METHODS.include?(node.name) && !(value?(receiver) && enumerable_call?(node))))
-            "#{utf8(receiver.slice)}.#{node.name}"
+            labelled(receiver, node)
           end
         end
 
-        # `find(id)` and `sum(:amount)` only answer on a relation; an array finds with a block and sums its elements.
+        def labelled(constant, node)
+          (path = constant_path(constant)) ? "#{path}.#{node.name}" : node.name.to_s
+        end
+
+        # `Post::Comment` from its nodes, without the line breaks and comments written after a `::`; nil under a
+        # namespace read from code (`record.class::Comment`).
+        def constant_path(constant)
+          case constant
+          when Prism::ConstantReadNode then constant_name(constant)
+          when Prism::ConstantPathNode
+            parent = constant.parent
+            namespace = case parent
+            when nil then ""
+            when Prism::SelfNode then "self"
+            else constant_path(parent)
+            end
+            "#{namespace}::#{constant_name(constant)}" if namespace
+          end
+        end
+
+        # `find(id)`, `sum(:amount)` and `take` only answer on a relation; an array finds with a block, sums its
+        # elements and takes a count.
         def enumerable_call?(node)
           case node.name
           when :find then !node.block.nil?
+          when :take then !node.arguments.nil?
           when :sum then node.arguments.nil? || node.arguments.arguments.none? { _1.is_a?(Prism::SymbolNode) || _1.is_a?(Prism::InterpolatedSymbolNode) }
           else true
           end
@@ -1125,12 +1170,8 @@ module SuperSlim
           elsif constant.child.is_a?(Prism::ConstantReadNode)
             constant.child.name
           end
-          utf8(name.to_s)
-        end
-
-        # Templates are UTF-8, whatever a `# encoding:` comment in a `ruby:` block says.
-        def utf8(text)
-          text.dup.force_encoding(Encoding::UTF_8).scrub
+          # Prism 0.19 still reads a `coding` comment the blunting misses: templates are UTF-8 all the same.
+          name.to_s.dup.force_encoding(Encoding::UTF_8).scrub
         end
       end
 
