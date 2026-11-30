@@ -487,6 +487,7 @@ class LinterTest < Minitest::Test
     assert_offenses [], "/ super-slim:disable UnusedLocals\n/# locals: (title:)\np Hi\n", path: "_card.html.slim"
     linter = SuperSlim::Linter.new("StrictLocals" => {"enabled" => true})
     assert_equal [], linter.call("_card.html.slim", "/ super-slim:disable StrictLocals -- rendered by a gem\np Hi\n")
+    assert_offenses ["TrailingWhitespace:2"], "p Hi\n/ super-slim:disable TrailingWhitespace \np Ho \n"
   end
 
   def test_disable_directive_naming_no_rule_is_reported

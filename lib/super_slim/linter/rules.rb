@@ -241,7 +241,7 @@ module SuperSlim
 
         def offenses(document, _source)
           max = options[:max]
-          # A disable comment is for the linter, its reason too long to wrap: no directive could silence its own line.
+          # A disable comment is for the linter: naming LineLength for its long reason would also silence the next line.
           each_line(document).filter_map do |line, lineno|
             next if line.length <= max || (document.outline[lineno]&.kind == :structure && line.match?(DISABLE_DIRECTIVE))
 

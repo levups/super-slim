@@ -217,11 +217,10 @@ module SuperSlim
       (line.index(/\S/n) || 0) + 1
     end
 
-    # `/ super-slim:disable Rule, OtherRule -- reason` silences those rules on its own line, the comments
-    # after it, the next line of the template's structure and the lines that line goes on over: a Slim comment can't
-    # share a line with a tag, and a rule may report a comment line (`/# locals:`) or line 1. What follows ` -- `
-    # is for the reader. A directive that silences nothing is reported: one naming no rule or a misspelt one, one at the
-    # end of the template, and, in call, a rule that finds nothing on the lines it covers.
+    # `/ super-slim:disable Rule, OtherRule -- reason` silences those rules on the comments after it, the next structure
+    # line and the lines it goes on over (a Slim comment can't share a line with a tag), and on line 1 from line 1.
+    # What follows ` -- ` is for the reader. A directive naming no rule, a misspelt one, or with no line after it is
+    # reported here; one whose rules find nothing, in unused_directive_offenses.
     def disable_directives(document, source)
       directives = []
       offenses = []
@@ -242,7 +241,7 @@ module SuperSlim
         next offenses << Offense.new(document.path, lineno, "Directive", "No line follows to silence") unless target_index
 
         next_lineno = structure_linenos[target_index + 1] || (source.lines.size + 1)
-        directives << DisableDirective.new(lineno, rule_names & known_rule_names, lineno...next_lineno)
+        directives << DisableDirective.new(lineno, rule_names & known_rule_names, ((lineno == 1) ? 1 : lineno + 1)...next_lineno)
       end
       [directives, offenses]
     end
