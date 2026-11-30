@@ -17,8 +17,8 @@ module SuperSlim
 
     # What the rules ask of a node's ancestors, worked out as the tree is walked: a list of them, copied at each
     # level, made linting quadratic in the depth of the tree.
-    Ancestors = Data.define(:last, :control, :located, :inside_svg, :inside_link, :inside_comment) do
-      def self.root = new(nil, nil, nil, false, false, false)
+    Ancestors = Data.define(:last, :control, :located, :inside_svg, :inside_link, :inside_comment, :inside_script) do
+      def self.root = new(nil, nil, nil, false, false, false, false)
 
       def under(node, line_by_node)
         tag_name = node.name if node.is_a?(AST::Tag)
@@ -28,7 +28,8 @@ module SuperSlim
           located: line_by_node.key?(node) ? node : located,
           inside_svg: inside_svg || tag_name == "svg",
           inside_link: inside_link || tag_name == "a",
-          inside_comment: inside_comment || node.is_a?(AST::Comment)
+          inside_comment: inside_comment || node.is_a?(AST::Comment),
+          inside_script: inside_script || tag_name == "script" || (node.is_a?(AST::Embedded) && node.engine == "javascript")
         )
       end
     end

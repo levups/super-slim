@@ -40,4 +40,6 @@ css:
 p = "#{greeting} #{name}"
 javascript:
 ~~~~~~~~ super_slim: lint
-
+1: [ScriptNonce] A Content Security Policy with nonces blocks this block: write `javascript nonce=content_security_policy_nonce:`
+2: [UnsafeScriptInterpolation] `#{}` in JavaScript writes HTML entities into strings and lets code through outside them: write `#{{ value.to_json }}`
+11: [ScriptNonce] A Content Security Policy with nonces blocks this block: write `javascript nonce=content_security_policy_nonce:`

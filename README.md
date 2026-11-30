@@ -251,6 +251,8 @@ too. Its rules come from other linters, so most will look familiar:
 | ButtonType, InlineStyles, InlineEventHandlers (`onclick` and other `on*` attributes) | eslint-plugin-react, haml-lint | off |
 | DeprecatedClasses (`classes: {old: new}`, `old-*: new-*` for a prefix), DeprecatedAttributes (`attributes: {old: new}`), both with `preset: bootstrap5` | erb_lint | on, but empty |
 | UnescapedOutput (`==`, `html_safe`, `raw`, `#{{}}`) | Brakeman, erb_lint | off |
+| UnsafeJavaScriptAttribute (Ruby in `on*` attributes and `javascript:` URLs without `to_json`) | Herb | on |
+| UnsafeScriptInterpolation (Ruby in `javascript:` blocks and `script` tags without `to_json`), ScriptNonce (scripts without the CSP nonce) | Herb, erb_lint | off |
 | DatabaseQueries (`where`, `find_by`, `pluck`, `exists?`, `Model.all`, `Model.order`… in a template) | Rails guides | off |
 | SlimSyntax (code continued after an opening bracket, a comment after code that Slim and Brakeman can't read) | Brakeman | on |
 | EmbeddedEngines (`forbidden_engines: [javascript, css]`) | slim-lint | off |

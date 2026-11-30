@@ -68,7 +68,7 @@ super-slim format <span class="nt">--check</span> <span class="o">[</span>PATHâ€
     <div class="prose">
 <pre><code class="language-console"><span class="gp">$</span><span class="w"> </span>super-slim lint <span class="o">[</span>PATHâ€¦]
 <span class="go">app/views/posts/_card.html.slim:3: [ImageAlt] Describe the image with `alt`, or mark it decorative with `alt=""`</span></code></pre>
-      <p><span id="rule-count">41</span> rules taken from slim-lint, haml-lint, erb_lint, RuboCop, Herb and eslint-plugin-jsx-a11y: layout, template hygiene, Ruby in templates, conditionals, Rails conventions, HTML and accessibility. It exits 1 when it reports an offense.</p>
+      <p><span id="rule-count">44</span> rules taken from slim-lint, haml-lint, erb_lint, RuboCop, Herb and eslint-plugin-jsx-a11y: layout, template hygiene, Ruby in templates, conditionals, Rails conventions, HTML and accessibility. It exits 1 when it reports an offense.</p>
     </div>
   </section>
 
@@ -104,7 +104,7 @@ super-slim format <span class="nt">--check</span> <span class="o">[</span>PATHâ€
   <span class="na">ConsecutiveControlStatements</span><span class="pi">:</span>
     <span class="na">max</span><span class="pi">:</span> <span class="m">3</span>                   <span class="c1"># lines of `-` before asking for a ruby: block, default 2</span>
   <span class="na">ButtonType</span><span class="pi">:</span>
-    <span class="na">enabled</span><span class="pi">:</span> <span class="kc">true</span>            <span class="c1"># off by default: ButtonType, DatabaseQueries, EmbeddedEngines, HardcodedText, InlineEventHandlers, InlineStyles, StrictLocals, UnescapedOutput</span>
+    <span class="na">enabled</span><span class="pi">:</span> <span class="kc">true</span>            <span class="c1"># off by default: ButtonType, DatabaseQueries, EmbeddedEngines, HardcodedText, InlineEventHandlers, InlineStyles, ScriptNonce, StrictLocals, UnescapedOutput, UnsafeScriptInterpolation</span>
   <span class="na">DeprecatedClasses</span><span class="pi">:</span>
     <span class="na">preset</span><span class="pi">:</span> <span class="s">bootstrap5</span>       <span class="c1"># Bootstrap 4 classes that Bootstrap 5.3 renamed or dropped</span>
     <span class="na">classes</span><span class="pi">:</span>
@@ -180,6 +180,10 @@ super-slim format <span class="nt">--check</span> <span class="o">[</span>PATHâ€
 <tr><td><a href="#InstanceVariables">InstanceVariables</a></td><td>Partials take locals, not instance variables</td><td class="on">on</td><td></td></tr>
 <tr><td><a href="#StrictLocals">StrictLocals</a></td><td>Partials declare their locals</td><td class="off">off</td><td></td></tr>
 <tr><td><a href="#UnusedLocals">UnusedLocals</a></td><td>Partials read every local they declare</td><td class="on">on</td><td></td></tr>
+<tr class="rule-index-group"><th colspan="4" scope="rowgroup">JavaScript, from Herb and erb_lint</th></tr>
+<tr><td><a href="#UnsafeJavaScriptAttribute">UnsafeJavaScriptAttribute</a></td><td>Ruby in <code>on*</code> attributes and <code>javascript:</code> URLs goes through <code>to_json</code></td><td class="on">on</td><td></td></tr>
+<tr><td><a href="#UnsafeScriptInterpolation">UnsafeScriptInterpolation</a></td><td>Ruby in scripts goes through <code>to_json</code></td><td class="off">off</td><td></td></tr>
+<tr><td><a href="#ScriptNonce">ScriptNonce</a></td><td>Scripts carry the Content Security Policy nonce</td><td class="off">off</td><td></td></tr>
 <tr class="rule-index-group"><th colspan="4" scope="rowgroup">HTML and accessibility, from Herb and jsx-a11y</th></tr>
 <tr><td><a href="#DuplicateId">DuplicateId</a></td><td>Each <code>id</code> once per template</td><td class="on">on</td><td></td></tr>
 <tr><td><a href="#ImageAlt">ImageAlt</a></td><td>Images have <code>alt</code></td><td class="on">on</td><td></td></tr>
@@ -616,6 +620,45 @@ super-slim format <span class="nt">--check</span> <span class="o">[</span>PATHâ€
 </code></pre></div>
   </div>
   <table class="rule-settings"><thead><tr><th scope="col">Setting</th><th scope="col">Default</th><th scope="col">Meaning</th></tr></thead><tbody><tr><td><code>enabled</code></td><td><code>true</code></td><td><code>true</code> runs the rule, <code>false</code> turns it off</td></tr></tbody></table>
+</article>
+</section>
+<section class="rule-group"><h3>JavaScript, from Herb and erb_lint</h3>
+<article class="rule" id="UnsafeJavaScriptAttribute">
+  <h4><a href="#UnsafeJavaScriptAttribute">UnsafeJavaScriptAttribute</a></h4>
+  <p class="rule-badges"><span class="badge on">On by default</span></p>
+  <p class="rule-why">The browser decodes an attribute&#39;s entities before it runs it as JavaScript: HTML escaping turns a quote into <code>&amp;#39;</code>, which comes back as a quote and ends the string, so a value can run as code. <code>to_json</code> writes a value JavaScript reads back as data; a Stimulus param or value keeps the Ruby out of JavaScript altogether.</p>
+  <div class="rule-examples">
+    <div><p class="example-label">Flagged</p><pre><code class="language-slim"><span class="nt">button</span><span class="w"> </span><span class="na">onclick</span><span class="p">=</span><span class="s">"share('#{post.title}')"</span><span class="w"> </span><span class="na">type</span><span class="p">=</span><span class="s">"button"</span><span class="w"> </span>Share
+</code></pre><p class="rule-output">Ruby in <code>onclick</code> runs as JavaScript, which HTML escaping does not protect: pass it through <code>to_json</code>, or move the handler to JavaScript</p></div>
+    <div><p class="example-label">Clean</p><pre><code class="language-slim"><span class="nt">button</span><span class="w"> </span><span class="na">data-action</span><span class="p">=</span><span class="s">"share#open"</span><span class="w"> </span><span class="na">data-share-title-param</span><span class="p">=</span><span class="n">post</span><span class="nc">.title</span><span class="w"> </span><span class="na">type</span><span class="p">=</span><span class="s">"button"</span><span class="w"> </span>Share
+</code></pre></div>
+  </div>
+  <table class="rule-settings"><thead><tr><th scope="col">Setting</th><th scope="col">Default</th><th scope="col">Meaning</th></tr></thead><tbody><tr><td><code>enabled</code></td><td><code>true</code></td><td><code>true</code> runs the rule, <code>false</code> turns it off</td></tr></tbody></table>
+</article>
+<article class="rule" id="UnsafeScriptInterpolation">
+  <h4><a href="#UnsafeScriptInterpolation">UnsafeScriptInterpolation</a></h4>
+  <p class="rule-badges"><span class="badge off">Off by default</span></p>
+  <p class="rule-why">In a script, <code>#{}</code> writes <code>&amp;quot;</code> and <code>&amp;#39;</code> into strings, which users then see, and Ruby outside quotes runs as code. <code>#{{ value.to_json }}</code> writes a JavaScript value: Rails&#39; <code>to_json</code> escapes <code>&lt;</code>, <code>&gt;</code> and <code>&amp;</code>, so that it cannot close the script.</p>
+  <div class="rule-examples">
+    <div><p class="example-label">Flagged</p><pre><code class="language-slim"><span class="nt">script</span><span class="w"> </span><span class="na">nonce</span><span class="p">=</span><span class="n">content_security_policy_nonce</span>
+  <span class="p">|</span> share("<span class="si">#{</span><span class="n">post</span><span class="p">.</span><span class="nf">title</span><span class="si">}</span>")
+</code></pre><p class="rule-output"><code>#{}</code> in JavaScript writes HTML entities into strings and lets code through outside them: write <code>#{{ value.to_json }}</code></p></div>
+    <div><p class="example-label">Clean</p><pre><code class="language-slim"><span class="nt">div</span><span class="w"> </span><span class="na">data-controller</span><span class="p">=</span><span class="s">"share"</span><span class="w"> </span><span class="na">data-share-title-value</span><span class="p">=</span><span class="n">post</span><span class="nc">.title</span>
+</code></pre></div>
+  </div>
+  <table class="rule-settings"><thead><tr><th scope="col">Setting</th><th scope="col">Default</th><th scope="col">Meaning</th></tr></thead><tbody><tr><td><code>enabled</code></td><td><code>false</code></td><td><code>true</code> runs the rule, <code>false</code> turns it off</td></tr></tbody></table>
+</article>
+<article class="rule" id="ScriptNonce">
+  <h4><a href="#ScriptNonce">ScriptNonce</a></h4>
+  <p class="rule-badges"><span class="badge off">Off by default</span></p>
+  <p class="rule-why">A Content Security Policy that allows scripts by nonce blocks every script without one, with only an error in the browser console. Turn the rule on in apps whose policy uses <code>content_security_policy_nonce</code>.</p>
+  <div class="rule-examples">
+    <div><p class="example-label">Flagged</p><pre><code class="language-slim"><span class="nt">script</span><span class="w"> </span><span class="na">src</span><span class="p">=</span><span class="s">"/analytics.js"</span>
+</code></pre><p class="rule-output">A Content Security Policy with nonces blocks this script: give it <code>nonce=content_security_policy_nonce</code></p></div>
+    <div><p class="example-label">Clean</p><pre><code class="language-slim"><span class="nt">script</span><span class="w"> </span><span class="na">src</span><span class="p">=</span><span class="s">"/analytics.js"</span><span class="w"> </span><span class="na">nonce</span><span class="p">=</span><span class="n">content_security_policy_nonce</span>
+</code></pre></div>
+  </div>
+  <table class="rule-settings"><thead><tr><th scope="col">Setting</th><th scope="col">Default</th><th scope="col">Meaning</th></tr></thead><tbody><tr><td><code>enabled</code></td><td><code>false</code></td><td><code>true</code> runs the rule, <code>false</code> turns it off</td></tr></tbody></table>
 </article>
 </section>
 <section class="rule-group"><h3>HTML and accessibility, from Herb and jsx-a11y</h3>
