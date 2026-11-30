@@ -171,8 +171,8 @@ WHY_BY_RULE = {
   "BlockInParagraph" => "A paragraph holds only phrasing content: browsers close the `p` before a `div`, a list or a " \
     "heading, and turn its closing tag into an empty paragraph. The page is not built as written, and CSS aimed at " \
     "`p` misses what follows.",
-  "DetailsSummary" => "A `summary` is what users click to open a `details`: without one, browsers show a generic, " \
-    "untranslated “Details”.",
+  "DetailsSummary" => "A `summary` is what users click to open a `details`: without one, browsers show a generic “Details” " \
+    "in the browser's language rather than the page's.",
   "UnsafeJavaScriptAttribute" => "The browser decodes an attribute's entities before it runs it as JavaScript: " \
     "HTML escaping turns a quote into `&#39;`, which comes back as a quote and ends the string, so a value can run as code. " \
     "`to_json` writes a value JavaScript reads back as data; a Stimulus param or value keeps the Ruby out of JavaScript altogether.",
@@ -229,7 +229,7 @@ SUMMARY_BY_RULE = {
   "DuplicateAttribute" => "Each attribute once per tag",
   "NestedForms" => "No form inside a form",
   "BlockInParagraph" => "No block element inside a `p`",
-  "DetailsSummary" => "`details` start with a `summary`",
+  "DetailsSummary" => "`details` have a `summary`",
   "UnsafeJavaScriptAttribute" => "Ruby in `on*` attributes and `javascript:` URLs goes through `to_json`",
   "UnsafeScriptInterpolation" => "Ruby in scripts goes through `to_json`",
   "ScriptNonce" => "Scripts carry the Content Security Policy nonce"

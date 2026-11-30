@@ -987,7 +987,7 @@ Every example runs through the linter when this page is generated: the flagged o
 | [NestedLinks](https://levups.github.io/super-slim/tools.html#NestedLinks) | No link inside a link | on |  |
 | [NestedForms](https://levups.github.io/super-slim/tools.html#NestedForms) | No form inside a form | on |  |
 | [BlockInParagraph](https://levups.github.io/super-slim/tools.html#BlockInParagraph) | No block element inside a `p` | on |  |
-| [DetailsSummary](https://levups.github.io/super-slim/tools.html#DetailsSummary) | `details` start with a `summary` | on |  |
+| [DetailsSummary](https://levups.github.io/super-slim/tools.html#DetailsSummary) | `details` have a `summary` | on |  |
 | [PositiveTabindex](https://levups.github.io/super-slim/tools.html#PositiveTabindex) | No positive `tabindex` | on |  |
 | [BooleanAttributeValue](https://levups.github.io/super-slim/tools.html#BooleanAttributeValue) | Boolean attributes take `true` or `false` | on |  |
 | [AriaBooleanValue](https://levups.github.io/super-slim/tools.html#AriaBooleanValue) | ARIA states are strings | on |  |
@@ -2072,7 +2072,7 @@ div
 
 On by default
 
-A `summary` is what users click to open a `details`: without one, browsers show a generic, untranslated “Details”.
+A `summary` is what users click to open a `details`: without one, browsers show a generic “Details” in the browser's language rather than the page's.
 
 Flagged
 
@@ -2081,7 +2081,7 @@ details
   p Backups run every night.
 ```
 
-Start `details` with a `summary`: browsers label it “Details” without one
+Give `details` a `summary`: browsers label it with a generic “Details” without one
 
 Clean
 

@@ -465,6 +465,8 @@ module SuperSlim
         def offenses(document, _source)
           enum_for(:each_tag, document).flat_map do |tag,|
             next [] if tag.attributes.size < 2
+            # With a splat, or a `data` or `aria` hash, attributes merge when the page renders, without an error.
+            next [] if tag.attributes.any? { _1.is_a?(AST::Splat) || (_1.is_a?(AST::CodeAttribute) && Compiler::HYPHENATED_ATTRIBUTES.include?(_1.name)) }
 
             names = attribute_names(tag)
             next [] if names.uniq.size == names.size
@@ -495,6 +497,9 @@ module SuperSlim
       # The HTML parser closes an open `p` before these elements: the page is not built as written.
       class BlockInParagraph < Rule
         def offenses(document, _source)
+          # XHTML closes a `p` only where it is written.
+          return [] if document.xml?
+
           enum_for(:each_tag, document).filter_map do |tag, ancestors|
             next unless ancestors.inside_paragraph && PARAGRAPH_CLOSERS.include?(tag.name)
 
@@ -511,9 +516,9 @@ module SuperSlim
             children = (tag.content || []).reject { _1 == AST::NEWLINE || _1.is_a?(AST::Comment) }
             # Code may render the summary.
             next if children.any? { _1.is_a?(AST::Output) || _1.is_a?(AST::Control) || _1.is_a?(AST::InlineHtml) }
-            next if children.first.is_a?(AST::Tag) && children.first.name == "summary"
+            next if children.any? { _1.is_a?(AST::Tag) && _1.name == "summary" }
 
-            offense(document, document.line_of(tag), "Start `details` with a `summary`: browsers label it “Details” without one")
+            offense(document, document.line_of(tag), "Give `details` a `summary`: browsers label it with a generic “Details” without one")
           end
         end
       end

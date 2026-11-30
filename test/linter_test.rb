@@ -130,7 +130,7 @@ class LinterTest < Minitest::Test
   end
 
   def test_duplicate_attribute_flags_what_slim_refuses_to_compile
-    source = %(a href="/a" href=path Go\n#menu id="nav"\np.a class="b" class=c Hi\n)
+    source = %(a href="/a" href=path Go\n#menu id="nav"\np.a class="b" class=c Hi\ndiv data=x data=y\na href=f href="/b" *attrs Go\n)
     messages = SuperSlim::Linter.new.call("show.html.slim", source).select { _1.rule == "DuplicateAttribute" }.map { "#{_1.lineno}: #{_1.message}" }
     assert_equal ["1: `href` is given twice: Slim fails with “Multiple href attributes specified”",
       "2: `id` is given twice: Slim fails with “Multiple id attributes specified”"], messages
@@ -146,6 +146,8 @@ class LinterTest < Minitest::Test
           = button_to("Archive", archive_path)
       = button_to "Delete", path
       form action="/c"
+        template
+          form action="/d"
     SLIM
     messages = SuperSlim::Linter.new.call("show.html.slim", source).select { _1.rule == "NestedForms" }.map { "#{_1.lineno}: #{_1.message}" }
     assert_equal ["2: A form inside a form: browsers drop the inner `form`, and its fields submit with the outer one",
@@ -168,15 +170,17 @@ class LinterTest < Minitest::Test
       p
         span
           section Deep
+        search
     SLIM
     lines = SuperSlim::Linter.new.call("show.html.slim", source).select { _1.rule == "BlockInParagraph" }.map(&:lineno)
-    assert_equal [3, 5, 10, 13], lines
+    assert_equal [3, 5, 10, 13, 14], lines
+    assert_empty SuperSlim::Linter.new.call("feed.atom.slim", "p\n  div Text\n").select { _1.rule == "BlockInParagraph" }
     assert_equal "Browsers close the `p` before this `ul`, and leave the rest outside it: make the paragraph a `div`",
       SuperSlim::Linter.new.call("show.html.slim", source).find { _1.rule == "BlockInParagraph" }.message
   end
 
   def test_details_summary
-    source = %(details\n  p Text\ndetails\n  / Notes\n  summary Notes\ndetails\n  = render "summary"\ndetails open=true\n)
+    source = %(details\n  p Text\ndetails\n  / Notes\n  summary Notes\ndetails\n  = render "summary"\ndetails open=true\ndetails\n  p Text\n  summary Later\n)
     lines = SuperSlim::Linter.new.call("show.html.slim", source).select { _1.rule == "DetailsSummary" }.map(&:lineno)
     assert_equal [1, 8], lines
   end

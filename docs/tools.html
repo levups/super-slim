@@ -193,7 +193,7 @@ super-slim format <span class="nt">--check</span> <span class="o">[</span>PATH�
 <tr><td><a href="#NestedLinks">NestedLinks</a></td><td>No link inside a link</td><td class="on">on</td><td></td></tr>
 <tr><td><a href="#NestedForms">NestedForms</a></td><td>No form inside a form</td><td class="on">on</td><td></td></tr>
 <tr><td><a href="#BlockInParagraph">BlockInParagraph</a></td><td>No block element inside a <code>p</code></td><td class="on">on</td><td></td></tr>
-<tr><td><a href="#DetailsSummary">DetailsSummary</a></td><td><code>details</code> start with a <code>summary</code></td><td class="on">on</td><td></td></tr>
+<tr><td><a href="#DetailsSummary">DetailsSummary</a></td><td><code>details</code> have a <code>summary</code></td><td class="on">on</td><td></td></tr>
 <tr><td><a href="#PositiveTabindex">PositiveTabindex</a></td><td>No positive <code>tabindex</code></td><td class="on">on</td><td></td></tr>
 <tr><td><a href="#BooleanAttributeValue">BooleanAttributeValue</a></td><td>Boolean attributes take <code>true</code> or <code>false</code></td><td class="on">on</td><td></td></tr>
 <tr><td><a href="#AriaBooleanValue">AriaBooleanValue</a></td><td>ARIA states are strings</td><td class="on">on</td><td></td></tr>
@@ -778,11 +778,11 @@ super-slim format <span class="nt">--check</span> <span class="o">[</span>PATH�
 <article class="rule" id="DetailsSummary">
   <h4><a href="#DetailsSummary">DetailsSummary</a></h4>
   <p class="rule-badges"><span class="badge on">On by default</span></p>
-  <p class="rule-why">A <code>summary</code> is what users click to open a <code>details</code>: without one, browsers show a generic, untranslated “Details”.</p>
+  <p class="rule-why">A <code>summary</code> is what users click to open a <code>details</code>: without one, browsers show a generic “Details” in the browser&#39;s language rather than the page&#39;s.</p>
   <div class="rule-examples">
     <div><p class="example-label">Flagged</p><pre><code class="language-slim"><span class="nt">details</span>
   <span class="nt">p</span><span class="w"> </span>Backups<span class="w"> </span>run<span class="w"> </span>every<span class="w"> </span>night<span class="nc">.</span>
-</code></pre><p class="rule-output">Start <code>details</code> with a <code>summary</code>: browsers label it “Details” without one</p></div>
+</code></pre><p class="rule-output">Give <code>details</code> a <code>summary</code>: browsers label it with a generic “Details” without one</p></div>
     <div><p class="example-label">Clean</p><pre><code class="language-slim"><span class="nt">details</span>
   <span class="nt">summary</span><span class="w"> </span>Backups
   <span class="nt">p</span><span class="w"> </span>Backups<span class="w"> </span>run<span class="w"> </span>every<span class="w"> </span>night<span class="nc">.</span>

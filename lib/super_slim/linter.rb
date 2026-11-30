@@ -20,9 +20,10 @@ module SuperSlim
     # The elements before which the HTML parser closes an open `p`, and those that end a paragraph's reach (its button
     # scope): a `div` inside a `button` stays inside.
     PARAGRAPH_CLOSERS = %w[address article aside blockquote center dd details dialog dir div dl dt fieldset figcaption
-      figure footer form h1 h2 h3 h4 h5 h6 header hgroup hr li listing main menu nav ol p plaintext pre section summary
-      table ul xmp].freeze
-    PARAGRAPH_BOUNDARIES = %w[button table td th caption object template svg math marquee applet].freeze
+      figure footer form h1 h2 h3 h4 h5 h6 header hgroup hr li listing main menu nav ol p plaintext pre search section
+      summary table ul xmp].freeze
+    PARAGRAPH_BOUNDARIES = %w[button table td th caption object template marquee applet foreignObject desc title mi mo mn ms mtext
+      annotation-xml].freeze
 
     # What the rules ask of a node's ancestors, worked out as the tree is walked: a list of them, copied at each
     # level, made linting quadratic in the depth of the tree.
@@ -40,7 +41,8 @@ module SuperSlim
           inside_link: inside_link || tag_name == "a",
           inside_comment: inside_comment || node.is_a?(AST::Comment),
           inside_script: inside_script || tag_name == "script" || (node.is_a?(AST::Embedded) && node.engine == "javascript"),
-          inside_form: inside_form || tag_name == "form" || (node.is_a?(AST::Output) && node.code.match?(FORM_HELPER)),
+          # A template's content is parsed apart from the page: a form in it is not nested.
+          inside_form: (inside_form && tag_name != "template") || tag_name == "form" || (node.is_a?(AST::Output) && node.code.match?(FORM_HELPER)),
           inside_paragraph: (tag_name == "p") ||
             (inside_paragraph && !PARAGRAPH_BOUNDARIES.include?(tag_name) && !PARAGRAPH_CLOSERS.include?(tag_name))
         )
