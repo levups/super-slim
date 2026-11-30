@@ -1065,7 +1065,10 @@ module SuperSlim
         DEFAULTS = {enabled: false}.freeze
         QUERY_METHODS = %i[where find_by find_by! pluck pick exists? find_each find_in_batches in_batches].to_set.freeze
         # Called on a constant, these read a model's table: `Tag.order(:name)`.
-        MODEL_METHODS = %i[all order find first last count limit includes joins sum minimum maximum].to_set.freeze
+        RELATION_METHODS = %i[all order limit includes joins].to_set.freeze
+        # These too, unless the constant holds a value, which arrays and hashes answer as well.
+        ENUMERABLE_METHODS = %i[find first last count sum minimum maximum].to_set.freeze
+        CAPITALS = /\A\p{Lu}[\p{Lu}\d_]*\z/
 
         def offenses(document, _source)
           calls_by_lineno = Hash.new { |hash, lineno| hash[lineno] = [] }
@@ -1087,13 +1090,47 @@ module SuperSlim
         private
 
         def query(node)
-          return unless node.receiver
+          receiver = node.receiver
+          return unless receiver
 
-          if node.receiver.is_a?(Prism::ConstantReadNode) || node.receiver.is_a?(Prism::ConstantPathNode)
-            "#{node.receiver.slice}.#{node.name}" if MODEL_METHODS.include?(node.name) || QUERY_METHODS.include?(node.name)
-          elsif QUERY_METHODS.include?(node.name)
-            node.name.to_s
+          constant = receiver.is_a?(Prism::ConstantReadNode) || receiver.is_a?(Prism::ConstantPathNode)
+          if QUERY_METHODS.include?(node.name)
+            constant ? "#{utf8(receiver.slice)}.#{node.name}" : node.name.to_s
+          elsif constant && (RELATION_METHODS.include?(node.name) ||
+              (ENUMERABLE_METHODS.include?(node.name) && !(value?(receiver) && enumerable_call?(node))))
+            "#{utf8(receiver.slice)}.#{node.name}"
           end
+        end
+
+        # `find(id)` and `sum(:amount)` only answer on a relation; an array finds with a block and sums its elements.
+        def enumerable_call?(node)
+          case node.name
+          when :find then !node.block.nil?
+          when :sum then node.arguments.nil? || node.arguments.arguments.none? { _1.is_a?(Prism::SymbolNode) || _1.is_a?(Prism::InterpolatedSymbolNode) }
+          else true
+          end
+        end
+
+        # A constant in capitals holds a value when it sits in a namespace or has an underscore: `Post::STATES`,
+        # `MAX_SIZES`. Alone, it names a model: `FAQ`, `RSVP`.
+        def value?(constant)
+          name = constant_name(constant)
+          CAPITALS.match?(name) && (name.include?("_") || (constant.is_a?(Prism::ConstantPathNode) && !constant.parent.nil?))
+        end
+
+        def constant_name(constant)
+          # 2026-11: Prism 0.19 (Ruby 3.3) has no ConstantPathNode#name, and its child is a MissingNode in `Post::.count`.
+          name = if constant.respond_to?(:name)
+            constant.name
+          elsif constant.child.is_a?(Prism::ConstantReadNode)
+            constant.child.name
+          end
+          utf8(name.to_s)
+        end
+
+        # Templates are UTF-8, whatever a `# encoding:` comment in a `ruby:` block says.
+        def utf8(text)
+          text.dup.force_encoding(Encoding::UTF_8).scrub
         end
       end
 

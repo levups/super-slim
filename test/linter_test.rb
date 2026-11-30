@@ -413,11 +413,30 @@ class LinterTest < Minitest::Test
       p title="\#{Post.find(1).title}"
       <b>\#{Post.count}</b>
       p \#{Post.where({draft: true}).size} drafts
+      p = Date::DAYNAMES.index(Post::STATES.first)
+      p = MAX_SIZES.last
+      p = Admin::ROLES.find { _1.start_with?("a") }
+      p = Post::RÉSUMÉS.first
+      p = Post::IDS.first
+      p = Post::STATES.where(large: true)
+      p = FAQ.all.size
+      p = RSVP.count + ::RSVP.count
+      p = Admin::FAQ.count
+      p = Post::STATES.order(:name) + Admin::FAQ.order(:position)
+      p = Post::STATES.find(1) + Post::STATES.sum(:amount) + Post::STATES.sum(:"\#{currency}_cents")
+      p = Post::STATES.find { _1 } + Post::STATES.sum + Post::STATES.sum { _1.amount }
+      ruby:
+        state = Post:: # the first one
+          STATES.first
     SLIM
     messages = linter.call("show.html.slim", source).map { |offense| "#{offense.lineno}: #{offense.message.split(" quer").first}" }
     assert_equal ["1: `where`, `exists?`", "2: `where`", "4: `Tag.order`", "10: `Admin::Post.last`", "11: `Post.find`", "12: `Post.count`",
-      "13: `Post.where`"], messages
+      "13: `Post.where`", "19: `Post::STATES.where`", "20: `FAQ.all`", "21: `RSVP.count`, `::RSVP.count`",
+      "23: `Post::STATES.order`, `Admin::FAQ.order`", "24: `Post::STATES.find`, `Post::STATES.sum`"], messages
     assert_empty SuperSlim::Linter.new.call("show.html.slim", source)
+    assert_equal ["DatabaseQueries"], linter.call("show.html.slim", "p = Post::.count\n").map(&:rule)
+    iso_8859_1 = "ruby:\n  # encoding: iso-8859-1\n  x = Post::RÉSUMÉS.first\n  y = Post::RÉSUMÉS.where(a: 1)\n"
+    assert_equal ["`Post::RÉSUMÉS.where` queries"], linter.call("show.html.slim", iso_8859_1).map { _1.message.split(" the").first }
   end
 
   def test_conditionals_rubocop_would_rewrite
