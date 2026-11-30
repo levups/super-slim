@@ -403,6 +403,61 @@ class CLITest < Minitest::Test
     end
   end
 
+  def test_the_nearest_configuration_up_from_the_current_directory_applies_from_its_own_directory
+    in_project do |project|
+      File.write(".super-slim.yml", "linters:\n  InlineStyles:\n    enabled: true\n    exclude: [\"app/views/mailers/**/*\"]\n")
+      Dir.chdir("app/views") do
+        assert_equal [1, "./posts/show.html.slim:1: [InlineStyles] #{inline_styles_message}\n"], run_cli("lint", ".")
+        assert_equal [1, "posts/show.html.slim:1: [InlineStyles] #{inline_styles_message}\n"], run_cli("lint", "--stdin", "posts/show.html.slim", stdin: "p style=\"color: red\" Hi\n")
+        assert_equal [0, ""], run_cli("lint", "--stdin", "mailers/welcome.html.slim", stdin: "p style=\"color: red\" Hi\n")
+      end
+      File.write(File.join(project, "app/.super-slim.yml"), "format:\n  max_line_length: 0\n")
+      Dir.chdir("app/views") do
+        assert_output("", "../.super-slim.yml: `format: max_line_length` must be a whole number above 0\n") do
+          assert_equal SuperSlim::CLI::EX_USAGE, SuperSlim::CLI.new.call(["format", "."])
+        end
+      end
+    end
+  end
+
+  def test_the_search_for_a_configuration_stops_at_the_root_of_the_repository
+    in_project do |project|
+      File.write(File.join(File.dirname(project), ".super-slim.yml"), "linters:\n  InlineStyles:\n    enabled: true\n")
+      Dir.mkdir(".git")
+      Dir.chdir("app/views") { assert_equal [0, ""], run_cli("lint", ".") }
+      Dir.rmdir(".git")
+      Dir.chdir("app/views") { assert_equal 1, run_cli("lint", ".").first }
+    end
+  end
+
+  def test_config_names_the_configuration_file_for_lint_and_format
+    in_project do
+      FileUtils.mkdir_p("config")
+      File.write("config/super-slim.yml", "linters:\n  InlineStyles:\n    enabled: true\n    exclude: [\"../app/views/mailers/**/*\"]\nformat:\n  max_line_length: 20\n")
+      File.write(".super-slim.yml", "linters: 5\n")
+      expected = [1, "app/views/posts/show.html.slim:1: [InlineStyles] #{inline_styles_message}\n"]
+
+      assert_equal expected, run_cli("lint", "--config", "config/super-slim.yml", "app")
+      assert_equal expected, run_cli("lint", "--config=config/super-slim.yml", "app")
+      assert_equal expected, run_cli("lint", "app", "-c", "config/super-slim.yml")
+      assert_equal [1, "app/views/mailers/welcome.html.slim\napp/views/posts/show.html.slim\n"], run_cli("format", "--check", "-c", "config/super-slim.yml", "app")
+      assert_output("", "config/broken.yml: `linters` must be a mapping\n") do
+        File.write("config/broken.yml", "linters: 5\n")
+        assert_equal SuperSlim::CLI::EX_USAGE, SuperSlim::CLI.new.call(["lint", "--config", "config/broken.yml", "app"])
+      end
+      assert_output("", /missing\.yml/) { assert_equal SuperSlim::CLI::EX_USAGE, SuperSlim::CLI.new.call(["lint", "-c", "missing.yml"]) }
+    end
+  end
+
+  def test_config_takes_a_path
+    [%w[lint --config], %w[format --config --check], ["lint", "--config", ""], %w[lint --config=], %w[fmt -c]].each do |arguments|
+      status, output, errors = run_cli_with_errors(*arguments)
+
+      assert_equal [SuperSlim::CLI::EX_USAGE, ""], [status, output], arguments.join(" ")
+      assert_match "--config takes the path of a configuration file", errors
+    end
+  end
+
   def test_fmt_leaves_symlinks_and_special_files_found_in_a_directory_alone
     Dir.mktmpdir do |outside|
       victim = File.join(outside, "victim.slim")
@@ -457,6 +512,20 @@ class CLITest < Minitest::Test
   private
 
   def template_name(number) = format("template_%03d.html.slim", number)
+
+  def inline_styles_message = SuperSlim::Linter.new("InlineStyles" => {"enabled" => true}).call("t.slim", "p style=\"a\" Hi\n").first.message
+
+  # A project/ directory, the current one, in a directory of its own: app/views/posts/show.html.slim with an inline
+  # style, too long for 20 columns, and app/views/mailers/welcome.html.slim with another.
+  def in_project
+    Dir.mktmpdir do |directory|
+      project = File.join(directory, "project")
+      FileUtils.mkdir_p(%w[posts mailers].map { File.join(project, "app/views", _1) })
+      File.write(File.join(project, "app/views/posts/show.html.slim"), "p style=\"color: red\" Hi\n")
+      File.write(File.join(project, "app/views/mailers/welcome.html.slim"), "p style=\"color: red\" Hi\n")
+      Dir.chdir(project) { yield project }
+    end
+  end
 
   def in_templates(source)
     Dir.mktmpdir do |directory|
