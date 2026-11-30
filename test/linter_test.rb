@@ -439,6 +439,45 @@ class LinterTest < Minitest::Test
     assert_equal ["`Post::RÉSUMÉS.where` queries"], linter.call("show.html.slim", iso_8859_1).map { _1.message.split(" the").first }
   end
 
+  def test_database_queries_read_methods
+    linter = SuperSlim::Linter.new({"DatabaseQueries" => {"enabled" => true}})
+    source = <<~SLIM
+      p = Post.first! + post.comments.first!
+      p = post.comments.average(:rating)
+      p = Post.preload(:author) + Post.eager_load(:tags) + Post.distinct
+      p = Post.take + Post.take(3) + Post::IDS.take
+      p = Post.sole
+      p = items.take(3) + Post::IDS.take(3) + Post::IDS.sole + stats.average
+      p = Post.last! + Post.take! + post.comments.find_sole_by(author:)
+    SLIM
+    messages = linter.call("show.html.slim", source).map { |offense| "#{offense.lineno}: #{offense.message.split(" quer").first}" }
+    assert_equal ["1: `Post.first!`, `first!`", "2: `average`", "3: `Post.preload`, `Post.eager_load`, `Post.distinct`",
+      "4: `Post.take`, `Post::IDS.take`", "5: `Post.sole`", "7: `Post.last!`, `Post.take!`, `find_sole_by`"], messages
+  end
+
+  def test_database_queries_names_the_constant_as_written_in_code
+    linter = SuperSlim::Linter.new({"DatabaseQueries" => {"enabled" => true}})
+    source = <<~SLIM
+      ruby:
+        count = Post:: # the posts
+          Comment.count
+        roots = ::Post::
+          Comment.where(parent: nil)
+        replies = record.class::Comment.where(a: 1)
+        own = self::Comment.where(a: 1)
+    SLIM
+    messages = linter.call("show.html.slim", source).map { _1.message.split(" quer").first }
+    assert_equal ["`Post::Comment.count`", "`::Post::Comment.where`", "`where`", "`self::Comment.where`"], messages
+
+    ["# encoding: us-ascii", "# encoding: euc-jp", "# encoding : us-ascii", "#\t-*- coding : euc-jp -*-"].each do |comment|
+      source = "ruby:\n  #{comment}\n  x = Café::Été.count\n  y = Café.where(a: 1)\n"
+      messages = linter.call("show.html.slim", source).map { _1.message.split(" quer").first }
+      assert_equal ["`Café::Été.count`", "`Café.where`"], messages, comment
+    end
+    vim = "ruby:\n  # vim: set fileencoding=us-ascii :\n  x = Café.count\n"
+    assert_equal ["`Café.count`"], linter.call("show.html.slim", vim).map { _1.message.split(" quer").first }
+  end
+
   def test_conditionals_rubocop_would_rewrite
     source = <<~SLIM
       - if post.published?
