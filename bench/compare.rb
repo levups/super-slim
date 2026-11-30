@@ -33,17 +33,19 @@ def unbundled(&)
 end
 
 # The templates super-slim lint reads in a directory: regular files outside the directories it skips, so the
-# template count matches what the tools are timed on. Through base:, so `app[v2]` isn't read as a pattern.
-def slim_paths(directory)
-  Dir.glob("**/*.slim", base: directory).reject { _1.match?(SuperSlim::CLI::SKIPPED_DIRECTORIES) }
-    .map { File.join(directory, _1) }.select { File.lstat(_1).file? }
+# template count matches what the tools are timed on. With `skip: false`, every .slim file, symlinks followed, as
+# the compile corpus takes them. Through base:, so `app[v2]` isn't read as a pattern.
+def slim_paths(directory, skip: true)
+  paths = Dir.glob("**/*.slim", base: directory)
+  paths = paths.reject { _1.match?(SuperSlim::CLI::SKIPPED_DIRECTORIES) } if skip
+  paths.map { File.join(directory, _1) }.select { skip ? File.lstat(_1).file? : File.file?(_1) }
 end
 
 # The templates of a corpus that both engines compile: the only ones a compile time can compare.
 # A template that can't be read stops the run; only a compile error leaves it out.
 def corpus_templates(directory)
   slim_engine = Slim::Engine.new(format: :html, sort_attrs: false)
-  templates = slim_paths(directory).map { File.read(_1) }.select do |source|
+  templates = slim_paths(directory, skip: false).map { File.read(_1) }.select do |source|
     SuperSlim.compile(source, file: "corpus.slim") && slim_engine.call(source)
   rescue StandardError, ScriptError, SystemStackError
     false
@@ -58,9 +60,9 @@ end
 app_corpus = ENV["SUPER_SLIM_CORPUS"].to_s.strip
 app_corpus = app_corpus.empty? ? nil : File.expand_path(app_corpus)
 abort "SUPER_SLIM_CORPUS=#{ENV["SUPER_SLIM_CORPUS"]} is not a directory: give one app's views" if app_corpus && !File.directory?(app_corpus)
-abort "SUPER_SLIM_CORPUS=#{ENV["SUPER_SLIM_CORPUS"]} has no .slim template" if app_corpus && slim_paths(app_corpus).empty?
+abort "SUPER_SLIM_CORPUS=#{ENV["SUPER_SLIM_CORPUS"]} has no .slim template" if app_corpus && slim_paths(app_corpus, skip: false).empty?
 public_corpus = PUBLIC_CORPUS_DIRECTORY if File.directory?(PUBLIC_CORPUS_DIRECTORY)
-if public_corpus && slim_paths(public_corpus).empty?
+if public_corpus && slim_paths(public_corpus, skip: false).empty?
   abort "#{public_corpus} has no .slim template: rerun rake corpus:fetch, or delete it to bench without it"
 end
 
@@ -95,26 +97,38 @@ tools = []
 if public_corpus
   tools << Tool.new("super-slim lint", [*super_slim, "lint", public_corpus], [0, 1],
     Regexp.union(BACKTRACE, /: \[Error\] /), {}, false, nil)
+  # A refusal of the formatter's own says only why; any other exception comes with its class, `Errno::EACCES: ` too.
   tools << Tool.new("super-slim format --check", [*super_slim, "format", "--check", public_corpus], [0, 1],
-    Regexp.union(BACKTRACE, /\.slim: [A-Z]\w*(?:::[A-Z]\w*)*(?:Error|Exception): /), {}, false, nil)
+    Regexp.union(BACKTRACE, /\.slim: (?:[A-Z]\w*::)*[A-Z]\w*: /), {}, false, nil)
 end
 if slim_lint
   tools << Tool.new("slim-lint #{slim_lint_version}", [slim_lint, "--exclude-linter", "RuboCop", public_corpus], [0, 65],
     BACKTRACE, {"RUBY_YJIT_ENABLE" => "1"}, true, "SKIP_SLIM_LINT=1 to leave it out")
 end
-TOOL_OUTPUT = File.join(Dir.mktmpdir("super-slim-bench"), "output")
-at_exit { FileUtils.rm_rf(File.dirname(TOOL_OUTPUT)) }
+TOOL_OUTPUT_DIRECTORY = Dir.mktmpdir("super-slim-bench")
+at_exit { FileUtils.rm_rf(TOOL_OUTPUT_DIRECTORY) }
+TOOL_STDOUT = File.join(TOOL_OUTPUT_DIRECTORY, "stdout")
+TOOL_STDERR = File.join(TOOL_OUTPUT_DIRECTORY, "stderr")
+
+# One run of a tool, its output kept apart so lines don't interleave; returns its wall time, without the check.
+def run_tool(tool)
+  run = -> { system(tool.environment, *tool.command, out: [TOOL_STDOUT, "w"], err: [TOOL_STDERR, "w"]) }
+  started_at = Process.clock_gettime(Process::CLOCK_MONOTONIC)
+  tool.unbundled ? unbundled(&run) : run.call
+  seconds = Process.clock_gettime(Process::CLOCK_MONOTONIC) - started_at
+  check_tool_run(tool, $?)
+  seconds
+end
 
 # A run that stopped early, or skipped its templates, would publish a time that looks like a win.
-def run_tool(tool)
-  run = -> { system(tool.environment, *tool.command, [:out, :err] => [TOOL_OUTPUT, "w"]) }
-  tool.unbundled ? unbundled(&run) : run.call
-  output = File.binread(TOOL_OUTPUT).scrub
-  return if tool.ok.include?($?.exitstatus) && !output.match?(tool.crash)
+def check_tool_run(tool, status)
+  output = [TOOL_STDOUT, TOOL_STDERR].flat_map { File.read(_1, mode: "rb:UTF-8").scrub.lines(chomp: true) }
+  crashes = output.grep(tool.crash)
+  return if tool.ok.include?(status.exitstatus) && crashes.empty?
 
-  rerun = Shellwords.join([*tool.environment.map { "#{_1}=#{_2}" }, *tool.command])
+  rerun = [*tool.environment.map { "#{_1}=#{Shellwords.escape(_2)}" }, Shellwords.join(tool.command)].join(" ")
   abort [
-    "#{tool.name}: #{$?}, did not finish:", *output.lines.grep(tool.crash).first(5), *output.lines.last(10),
+    "#{tool.name}: #{status}, did not finish:", *crashes.first(5), *output.last(10),
     "Run #{rerun} to see why#{", or #{tool.hint}" if tool.hint}"
   ].join("\n")
 end
@@ -237,10 +251,11 @@ end
 results[:corpora] = corpora
 
 # Wall time, and CPU time across processes: super-slim spreads templates over every core, slim-lint uses one.
-# Every timed run is checked like the first, already run before the page measures.
+# One discarded run first, as the check run is minutes behind. Every timed run is checked, outside its time.
 def tool_timing(tool)
+  run_tool(tool)
   cpu_before = Process.times
-  wall_seconds = median_seconds(3) { run_tool(tool) }
+  wall_seconds = Array.new(3) { run_tool(tool) }.sort[1]
   cpu_after = Process.times
   cpu_seconds = (cpu_after.cutime + cpu_after.cstime - cpu_before.cutime - cpu_before.cstime) / 3
   {name: tool.name, milliseconds: (wall_seconds * 1000).round, cpu_milliseconds: (cpu_seconds * 1000).round}

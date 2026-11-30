@@ -1,7 +1,8 @@
 # frozen_string_literal: true
 
-# Prints one digest of SuperSlim's compiled Ruby per template, to prove a refactoring leaves every output unchanged:
-#   diff <(git stash-free checkout of the baseline …) <(ruby -Ilib bench/compiled_digests.rb path/to/app)
+# Prints one digest of SuperSlim's compiled Ruby per template, to prove a refactoring leaves every output unchanged.
+# Run this checkout's copy against each build, so both list the same templates:
+#   diff <(ruby -I<baseline>/lib bench/compiled_digests.rb path/to/app) <(ruby -Ilib bench/compiled_digests.rb path/to/app)
 require "digest"
 require "super_slim"
 
