@@ -193,6 +193,7 @@ class LinterTest < Minitest::Test
       p = RSVP.count + ::RSVP.count
       p = Admin::FAQ.count
       p = Post::STATES.order(:name) + Admin::FAQ.order(:position)
+      p = Post::STATES.find(1) + Post::STATES.sum(:amount) + Post::STATES.find { _1 } + Post::STATES.sum
       ruby:
         state = Post:: # the first one
           STATES.first
@@ -200,10 +201,11 @@ class LinterTest < Minitest::Test
     messages = linter.call("show.html.slim", source).map { |offense| "#{offense.lineno}: #{offense.message.split(" quer").first}" }
     assert_equal ["1: `where`, `exists?`", "2: `where`", "4: `Tag.order`", "10: `Admin::Post.last`", "11: `Post.find`", "12: `Post.count`",
       "13: `Post.where`", "19: `Post::STATES.where`", "20: `FAQ.all`", "21: `RSVP.count`, `::RSVP.count`",
-      "23: `Post::STATES.order`, `Admin::FAQ.order`"], messages
+      "23: `Post::STATES.order`, `Admin::FAQ.order`", "24: `Post::STATES.find`, `Post::STATES.sum`"], messages
     assert_empty SuperSlim::Linter.new.call("show.html.slim", source)
     assert_equal ["DatabaseQueries"], linter.call("show.html.slim", "p = Post::.count\n").map(&:rule)
-    assert_empty linter.call("show.html.slim", "ruby:\n  # encoding: iso-8859-1\n  x = Post::RÉSUMÉS.first\n")
+    iso_8859_1 = "ruby:\n  # encoding: iso-8859-1\n  x = Post::RÉSUMÉS.first\n  y = Post::RÉSUMÉS.where(a: 1)\n"
+    assert_equal ["`Post::RÉSUMÉS.where` queries"], linter.call("show.html.slim", iso_8859_1).map { _1.message.split(" the").first }
   end
 
   def test_conditionals_rubocop_would_rewrite

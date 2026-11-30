@@ -734,9 +734,19 @@ module SuperSlim
 
           constant = receiver.is_a?(Prism::ConstantReadNode) || receiver.is_a?(Prism::ConstantPathNode)
           if QUERY_METHODS.include?(node.name)
-            constant ? "#{receiver.slice}.#{node.name}" : node.name.to_s
-          elsif constant && (RELATION_METHODS.include?(node.name) || (ENUMERABLE_METHODS.include?(node.name) && !value?(receiver)))
-            "#{receiver.slice}.#{node.name}"
+            constant ? "#{utf8(receiver.slice)}.#{node.name}" : node.name.to_s
+          elsif constant && (RELATION_METHODS.include?(node.name) ||
+              (ENUMERABLE_METHODS.include?(node.name) && !(value?(receiver) && enumerable_call?(node))))
+            "#{utf8(receiver.slice)}.#{node.name}"
+          end
+        end
+
+        # `find(id)` and `sum(:amount)` only answer on a relation; an array finds with a block and sums its elements.
+        def enumerable_call?(node)
+          case node.name
+          when :find then !node.block.nil?
+          when :sum then node.arguments.nil? || node.arguments.arguments.none?(Prism::SymbolNode)
+          else true
           end
         end
 
@@ -754,8 +764,12 @@ module SuperSlim
           elsif constant.child.is_a?(Prism::ConstantReadNode)
             constant.child.name
           end
-          # Templates are UTF-8, whatever a `# encoding:` comment in a `ruby:` block says.
-          name.to_s.dup.force_encoding(Encoding::UTF_8).scrub
+          utf8(name.to_s)
+        end
+
+        # Templates are UTF-8, whatever a `# encoding:` comment in a `ruby:` block says.
+        def utf8(text)
+          text.dup.force_encoding(Encoding::UTF_8).scrub
         end
       end
 
