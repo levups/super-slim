@@ -2,6 +2,13 @@
 
 ## [Unreleased]
 
+## [3.10.1] — 2026-11-30
+
+DatabaseQueries tells a constant holding a value from a model.
+
+**Fixed**
+- DatabaseQueries no longer reports `first`, `count`, `find` with a block and the like on a constant in capitals that sits in a namespace or has an underscore (`Post::STATES.first`, `MAX_SIZES.last`): it holds a value, not a model. `all`, `order`, `where`, `find(id)` and `sum(:column)` are still reported on it, and a bare capital name (`FAQ.all`) still names a model. A `/ super-slim:disable DatabaseQueries` written for such a constant now silences nothing and is reported: remove it.
+
 ## [3.10.0] — 2026-11-30
 
 The linter catches Ruby written into JavaScript, invalid HTML, accessibility gaps and Turbo mistakes, and finds `.super-slim.yml` from any subdirectory.
@@ -420,7 +427,8 @@ renders what Slim 5 renders with `format: :html, sort_attrs: false`, byte for by
 - Ruby 3.3 or later, every Ruby still maintained, Rails 8.0 or 8.1 for the railtie, and strscan 3.1.1 or later,
   newer than the one Ruby 3.3 ships.
 
-[Unreleased]: https://github.com/levups/super-slim/compare/v3.10.0...HEAD
+[Unreleased]: https://github.com/levups/super-slim/compare/v3.10.1...HEAD
+[3.10.1]: https://github.com/levups/super-slim/compare/v3.10.0...v3.10.1
 [3.10.0]: https://github.com/levups/super-slim/compare/v3.9.0...v3.10.0
 [3.9.0]: https://github.com/levups/super-slim/compare/v3.8.2...v3.9.0
 [3.8.2]: https://github.com/levups/super-slim/compare/v3.8.0...v3.8.2
