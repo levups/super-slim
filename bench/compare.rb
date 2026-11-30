@@ -19,6 +19,7 @@ require "tmpdir"
 require "fileutils"
 require "slim"
 require "super_slim"
+require "super_slim/cli"
 
 SOURCE_DIRECTORY = File.join(__dir__, "compare")
 OUTPUT_PATH = File.expand_path("../docs/benchmarks.json", __dir__)
@@ -31,20 +32,21 @@ def unbundled(&)
   defined?(Bundler) ? Bundler.with_unbundled_env(&) : yield
 end
 
-# Through base:, so a directory named like `app[v2]` isn't read as a pattern. Regular files only, as the CLI reads:
-# a directory named *.slim, a dangling symlink or a FIFO would stop or hang the run.
+# The templates super-slim lint reads in a directory: regular files outside the directories it skips, so the
+# template count matches what the tools are timed on. Through base:, so `app[v2]` isn't read as a pattern.
 def slim_paths(directory)
-  Dir.glob("**/*.slim", base: directory).map { File.join(directory, _1) }.select { File.lstat(_1).file? }
+  Dir.glob("**/*.slim", base: directory).reject { _1.match?(SuperSlim::CLI::SKIPPED_DIRECTORIES) }
+    .map { File.join(directory, _1) }.select { File.lstat(_1).file? }
 end
 
 # The templates of a corpus that both engines compile: the only ones a compile time can compare.
+# A template that can't be read stops the run; only a compile error leaves it out.
 def corpus_templates(directory)
   slim_engine = Slim::Engine.new(format: :html, sort_attrs: false)
-  templates = slim_paths(directory).filter_map do |path|
-    source = File.read(path)
-    source if SuperSlim.compile(source, file: "corpus.slim") && slim_engine.call(source)
+  templates = slim_paths(directory).map { File.read(_1) }.select do |source|
+    SuperSlim.compile(source, file: "corpus.slim") && slim_engine.call(source)
   rescue StandardError, ScriptError, SystemStackError
-    nil
+    false
   end
   # A corpus with nothing to compile would put 0 ms over 0 ms on the home page.
   abort "#{directory}: no .slim template that both engines compile" if templates.empty?
@@ -52,7 +54,7 @@ def corpus_templates(directory)
 end
 
 # What a run needs is checked before any timing, so a mistake stops it at once rather than after minutes.
-# Only cheap checks, though: compiling the corpora here would warm the JIT before the one-page measures.
+# The corpora are only looked at, not compiled: that would warm the JIT before the one-page measures.
 app_corpus = ENV["SUPER_SLIM_CORPUS"].to_s.strip
 app_corpus = app_corpus.empty? ? nil : File.expand_path(app_corpus)
 abort "SUPER_SLIM_CORPUS=#{ENV["SUPER_SLIM_CORPUS"]} is not a directory: give one app's views" if app_corpus && !File.directory?(app_corpus)
@@ -80,34 +82,41 @@ if slim_lint
   slim_lint_version = slim_lint_output[/\d[\d.]*/] or abort "#{slim_lint} --version printed no version: #{slim_lint_output.inspect}"
 end
 
+# An uncaught exception, a dead Parallel worker's among them, ends with this on stderr (a backtick before Ruby 3.4).
+BACKTRACE = /:in [`'].*\(\w+(?:::\w+)*\)$|^\tfrom /
+
 # The commands timed on the public corpus. `ok` lists the exit statuses of a full run: super-slim exits 1 when it
-# finds offenses or templates to format, slim-lint 65 when it finds lints. slim-lint runs with YJIT, like super-slim:
-# its binstub would run without.
-Tool = Data.define(:name, :command, :ok, :env, :unbundled, :hint)
+# finds offenses or templates to format, slim-lint 65 when it finds lints. super-slim exits 1 on a crash too, and
+# turns an exception in a template into an [Error] offense (lint) or a refused line naming its class (format):
+# `crash` matches those in the output. slim-lint runs with YJIT, like super-slim: its binstub would run without.
+Tool = Data.define(:name, :command, :ok, :crash, :environment, :unbundled, :hint)
 super_slim = [RbConfig.ruby, "--yjit", File.expand_path("../exe/super-slim", __dir__)]
 tools = []
 if public_corpus
-  tools << Tool.new("super-slim lint", [*super_slim, "lint", public_corpus], [0, 1], {}, false, nil)
-  tools << Tool.new("super-slim format --check", [*super_slim, "format", "--check", public_corpus], [0, 1], {}, false, nil)
+  tools << Tool.new("super-slim lint", [*super_slim, "lint", public_corpus], [0, 1],
+    Regexp.union(BACKTRACE, /: \[Error\] /), {}, false, nil)
+  tools << Tool.new("super-slim format --check", [*super_slim, "format", "--check", public_corpus], [0, 1],
+    Regexp.union(BACKTRACE, /\.slim: [A-Z]\w*(?:::[A-Z]\w*)*(?:Error|Exception): /), {}, false, nil)
 end
 if slim_lint
   tools << Tool.new("slim-lint #{slim_lint_version}", [slim_lint, "--exclude-linter", "RuboCop", public_corpus], [0, 65],
-    {"RUBY_YJIT_ENABLE" => "1"}, true, "SKIP_SLIM_LINT=1 to leave it out")
+    BACKTRACE, {"RUBY_YJIT_ENABLE" => "1"}, true, "SKIP_SLIM_LINT=1 to leave it out")
 end
+TOOL_OUTPUT = File.join(Dir.mktmpdir("super-slim-bench"), "output")
+at_exit { FileUtils.rm_rf(File.dirname(TOOL_OUTPUT)) }
 
-# An uncaught exception, a dead Parallel worker's among them, ends with this on stderr. super-slim exits 1 then too,
-# so the status alone can't tell a crash from offenses found.
-BACKTRACE = /:in '.*\(\w+(?:::\w+)*\)$|^\tfrom /
-TOOL_STDERR = File.join(Dir.tmpdir, "super-slim-bench-#{Process.pid}.err")
-at_exit { FileUtils.rm_f(TOOL_STDERR) }
-
-# A run that stopped early would publish a time that looks like a win.
+# A run that stopped early, or skipped its templates, would publish a time that looks like a win.
 def run_tool(tool)
-  run = -> { system(tool.env, *tool.command, out: File::NULL, err: [TOOL_STDERR, "w"]) }
+  run = -> { system(tool.environment, *tool.command, [:out, :err] => [TOOL_OUTPUT, "w"]) }
   tool.unbundled ? unbundled(&run) : run.call
-  return if tool.ok.include?($?.exitstatus) && !File.read(TOOL_STDERR).match?(BACKTRACE)
+  output = File.binread(TOOL_OUTPUT).scrub
+  return if tool.ok.include?($?.exitstatus) && !output.match?(tool.crash)
 
-  abort ["#{tool.name}: #{$?}, did not finish: run #{Shellwords.join(tool.command)} to see why", tool.hint].compact.join(", or ")
+  rerun = Shellwords.join([*tool.environment.map { "#{_1}=#{_2}" }, *tool.command])
+  abort [
+    "#{tool.name}: #{$?}, did not finish:", *output.lines.grep(tool.crash).first(5), *output.lines.last(10),
+    "Run #{rerun} to see why#{", or #{tool.hint}" if tool.hint}"
+  ].join("\n")
 end
 tools.each { run_tool(_1) }
 

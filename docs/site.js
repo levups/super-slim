@@ -17,7 +17,9 @@ const element = (tag, attributes = {}, ...children) => {
 };
 const formatNumber = (value) => value.toLocaleString("en");
 const formatRatio = (ratio) => `${Number(ratio.toFixed(ratio < 10 ? 1 : 0))}×`;
-const formatSeconds = (milliseconds) => milliseconds < 1000 ? `${formatNumber(milliseconds)} ms` : `${(milliseconds / 1000).toFixed(1)} s`;
+// Under 1 ms, three significant digits, as the bench keeps them.
+const formatSeconds = (milliseconds) => milliseconds < 1 ? `${milliseconds.toLocaleString("en", { maximumSignificantDigits: 3 })} ms`
+  : milliseconds < 1000 ? `${formatNumber(milliseconds)} ms` : `${(milliseconds / 1000).toFixed(1)} s`;
 const named = (list, name) => list.find((entry) => entry.name === name);
 const fill = (selector, text) => document.querySelectorAll(selector).forEach((node) => { node.textContent = text; });
 
@@ -91,18 +93,18 @@ function renderHome(benchmarks) {
     built.push(tile(formatRatio(ratio.lint), "less CPU than slim-lint",
       `${formatNumber(benchmarks.tools.templates)} templates: ${formatSeconds(named(benchmarks.tools.commands, "super-slim lint").milliseconds)} on ${benchmarks.tools.processors} cores, ${formatSeconds(slimLint.milliseconds)} for slim-lint on one`));
   }
-  tiles.append(...built);
   const corpusCount = benchmarks.corpora.length;
   // rake bench writes at most two: the app given in SUPER_SLIM_CORPUS and the open-source one.
   const compileSource = corpusCount > 1 ? " Compilation is the corpus of the benchmarks page where SuperSlim gains least."
     : corpusCount === 1 ? " Compilation is the corpus on the benchmarks page." : "";
-  fill("#tiles-note", `${measuredOn(benchmarks)}${compileSource}`);
+  const note = `${measuredOn(benchmarks)}${compileSource}`;
+  tiles.append(...built);
+  fill("#tiles-note", note);
 }
 
 function hideSection(id, hidden) {
   document.getElementById(id).hidden = hidden;
-  const entry = document.querySelector(`a[href="#${id}"]`)?.closest("li");
-  if (entry) entry.hidden = hidden;
+  document.querySelector(`a[href="#${id}"]`).closest("li").hidden = hidden;
 }
 
 // Whatever the run left out or a failure kept from rendering: no section stays with nothing but its note.
@@ -115,8 +117,9 @@ function hideEmptySections() {
 // and hideEmptySections() then hides it.
 function renderPage(benchmarks) {
   const charts = METRICS.map((metric) => columnChart({ ...metric, rows: benchmarks.engines.map((engine) => ({ name: engine.name, label: `${engine.name} ${engine.version}`, value: engine[metric.key] })) }));
+  const note = `The same page — ${benchmarks.page} — written in Slim, Haml and ERB, compiled and rendered by each engine, which all produce the same HTML. ${measuredOn(benchmarks)}`;
   document.getElementById("charts").append(...charts);
-  fill("#bench-note", `The same page — ${benchmarks.page} — written in Slim, Haml and ERB, compiled and rendered by each engine, which all produce the same HTML. ${measuredOn(benchmarks)}`);
+  fill("#bench-note", note);
 }
 
 function renderCorpora(benchmarks) {

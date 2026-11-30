@@ -5,7 +5,7 @@
 require "digest"
 require "super_slim"
 
-Dir.glob("**/*.slim", base: ARGV.fetch(0)).map { File.join(ARGV.fetch(0), _1) }.sort.each do |path|
+Dir.glob("**/*.slim", base: ARGV.fetch(0)).map { File.join(ARGV.fetch(0), _1) }.select { File.lstat(_1).file? }.sort.each do |path|
   code = begin
     SuperSlim.compile(File.read(path), file: path, rails: true, html_safe: true)
   rescue SuperSlim::Error => exception
