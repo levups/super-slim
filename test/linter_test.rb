@@ -57,9 +57,65 @@ class LinterTest < Minitest::Test
   def test_inline_event_handlers
     linter = SuperSlim::Linter.new({"InlineEventHandlers" => {"enabled" => true}})
     source = %(select name="sort" onchange="this.form.requestSubmit()"\nbutton onclick=handler type="button" data-onclick=1 Go\n)
-    assert_equal [1, 2], linter.call("show.html.slim", source).map(&:lineno)
+    assert_equal [1, 2], linter.call("show.html.slim", source).select { _1.rule == "InlineEventHandlers" }.map(&:lineno)
     assert_equal "Move the `onchange` handler to JavaScript: a strict Content Security Policy blocks it", linter.call("show.html.slim", source).first.message
-    assert_empty SuperSlim::Linter.new.call("show.html.slim", source)
+    assert_equal [[2, "UnsafeJavaScriptAttribute"]], SuperSlim::Linter.new.call("show.html.slim", source).map { [_1.lineno, _1.rule] }
+  end
+
+  def test_unsafe_javascript_attribute_flags_ruby_that_reaches_javascript_unencoded
+    source = <<~'SLIM'
+      a onclick="go('#{post.title}')" href="/posts" Go
+      button onclick=handler type="button" Go
+      a href="javascript:go(#{post.id})" Go
+      button onclick="go(#{post.to_json}, #{page.to_i}, #{j post.title})" type="button" Go
+      button onclick="go(1)" onmouseover=("hint()") type="button" Go
+      a href="/posts/#{post.id}" title="#{post.title}" Go
+    SLIM
+    offenses = SuperSlim::Linter.new.call("show.html.slim", source).select { _1.rule == "UnsafeJavaScriptAttribute" }
+    assert_equal [1, 2, 3], offenses.map(&:lineno)
+    assert_equal "Ruby in `onclick` runs as JavaScript, which HTML escaping does not protect: pass it through `to_json`, or move the handler to JavaScript", offenses.first.message
+    assert_match "Ruby in a `javascript:` URL", offenses.last.message
+  end
+
+  def test_unsafe_script_interpolation_flags_ruby_written_into_javascript
+    linter = SuperSlim::Linter.new({"UnsafeScriptInterpolation" => {"enabled" => true}})
+    source = <<~'SLIM'
+      javascript:
+        var title = "#{post.title}";
+        var post = #{{post.to_json}};
+        var options = #{options.to_json};
+        var count = #{posts.size.to_i};
+        var raw = #{{post.title}};
+      script
+        | var id = #{post.id};
+      p = "#{post.title}"
+    SLIM
+    messages = linter.call("show.html.slim", source).select { _1.rule == "UnsafeScriptInterpolation" }.map { "#{_1.lineno}: #{_1.message}" }
+    assert_equal ["2: `\#{}` in JavaScript writes HTML entities into strings and lets code through outside them: write `\#{{ value.to_json }}`",
+      "4: `\#{}` renders the quotes of `to_json` as `&quot;`: write `\#{{options.to_json}}`",
+      "6: `\#{{}}` writes Ruby into JavaScript as it is: write `\#{{ value.to_json }}`",
+      "8: `\#{}` in JavaScript writes HTML entities into strings and lets code through outside them: write `\#{{ value.to_json }}`"], messages
+    assert_empty SuperSlim::Linter.new.call("show.html.slim", source).select { _1.rule == "UnsafeScriptInterpolation" }
+  end
+
+  def test_script_nonce_flags_scripts_a_nonce_policy_blocks
+    linter = SuperSlim::Linter.new({"ScriptNonce" => {"enabled" => true}})
+    source = <<~SLIM
+      script src="/a.js"
+      script type="module" nonce=content_security_policy_nonce src="/b.js"
+      script type="application/ld+json" = json
+      script*attributes
+      javascript:
+        start()
+      javascript nonce=content_security_policy_nonce:
+        start()
+      = javascript_include_tag "application"
+      = javascript_include_tag "application", nonce: true
+    SLIM
+    messages = linter.call("show.html.slim", source).select { _1.rule == "ScriptNonce" }.map { "#{_1.lineno}: #{_1.message}" }
+    assert_equal ["1: A Content Security Policy with nonces blocks this script: give it `nonce=content_security_policy_nonce`",
+      "5: A Content Security Policy with nonces blocks this block: write `javascript nonce=content_security_policy_nonce:`",
+      "9: A Content Security Policy with nonces blocks this script: pass `nonce: true` to `javascript_include_tag`"], messages
   end
 
   def test_string_output_inline_after_a_tag

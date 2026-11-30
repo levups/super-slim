@@ -251,6 +251,8 @@ too. Its rules come from other linters, so most will look familiar:
 | ButtonType, InlineStyles, InlineEventHandlers (`onclick` and other `on*` attributes) | eslint-plugin-react, haml-lint | off |
 | DeprecatedClasses (`classes: {old: new}`, `old-*: new-*` for a prefix), DeprecatedAttributes (`attributes: {old: new}`), both with `preset: bootstrap5` | erb_lint | on, but empty |
 | UnescapedOutput (`==`, `html_safe`, `raw`, `#{{}}`) | Brakeman, erb_lint | off |
+| UnsafeJavaScriptAttribute (Ruby in `on*` attributes and `javascript:` URLs without `to_json`) | Herb | on |
+| UnsafeScriptInterpolation (Ruby in `javascript:` blocks and `script` tags without `to_json`), ScriptNonce (scripts without the CSP nonce) | Herb, erb_lint | off |
 | DatabaseQueries (`where`, `find_by`, `pluck`, `exists?`, `Model.all`, `Model.order`… in a template) | Rails guides | off |
 | SlimSyntax (code continued after an opening bracket, a comment after code that Slim and Brakeman can't read) | Brakeman | on |
 | EmbeddedEngines (`forbidden_engines: [javascript, css]`) | slim-lint | off |
@@ -857,7 +859,7 @@ $ super-slim lint [PATH…]
 app/views/posts/_card.html.slim:3: [ImageAlt] Describe the image with `alt`, or mark it decorative with `alt=""`
 ```
 
-41 rules taken from slim-lint, haml-lint, erb_lint, RuboCop, Herb and eslint-plugin-jsx-a11y: layout, template hygiene, Ruby in templates, conditionals, Rails conventions, HTML and accessibility. It exits 1 when it reports an offense.
+44 rules taken from slim-lint, haml-lint, erb_lint, RuboCop, Herb and eslint-plugin-jsx-a11y: layout, template hygiene, Ruby in templates, conditionals, Rails conventions, HTML and accessibility. It exits 1 when it reports an offense.
 
 ### Ruby in templates
 
@@ -897,7 +899,7 @@ linters:
   ConsecutiveControlStatements:
     max: 3                   # lines of `-` before asking for a ruby: block, default 2
   ButtonType:
-    enabled: true            # off by default: ButtonType, DatabaseQueries, EmbeddedEngines, HardcodedText, InlineEventHandlers, InlineStyles, StrictLocals, UnescapedOutput
+    enabled: true            # off by default: ButtonType, DatabaseQueries, EmbeddedEngines, HardcodedText, InlineEventHandlers, InlineStyles, ScriptNonce, StrictLocals, UnescapedOutput, UnsafeScriptInterpolation
   DeprecatedClasses:
     preset: bootstrap5       # Bootstrap 4 classes that Bootstrap 5.3 renamed or dropped
     classes:
@@ -972,6 +974,10 @@ Every example runs through the linter when this page is generated: the flagged o
 | [InstanceVariables](https://levups.github.io/super-slim/tools.html#InstanceVariables) | Partials take locals, not instance variables | on |  |
 | [StrictLocals](https://levups.github.io/super-slim/tools.html#StrictLocals) | Partials declare their locals | off |  |
 | [UnusedLocals](https://levups.github.io/super-slim/tools.html#UnusedLocals) | Partials read every local they declare | on |  |
+| JavaScript, from Herb and erb_lint |  |  |  |
+| [UnsafeJavaScriptAttribute](https://levups.github.io/super-slim/tools.html#UnsafeJavaScriptAttribute) | Ruby in `on*` attributes and `javascript:` URLs goes through `to_json` | on |  |
+| [UnsafeScriptInterpolation](https://levups.github.io/super-slim/tools.html#UnsafeScriptInterpolation) | Ruby in scripts goes through `to_json` | off |  |
+| [ScriptNonce](https://levups.github.io/super-slim/tools.html#ScriptNonce) | Scripts carry the Content Security Policy nonce | off |  |
 | HTML and accessibility, from Herb and jsx-a11y |  |  |  |
 | [DuplicateId](https://levups.github.io/super-slim/tools.html#DuplicateId) | Each `id` once per template | on |  |
 | [ImageAlt](https://levups.github.io/super-slim/tools.html#ImageAlt) | Images have `alt` | on |  |
@@ -1775,6 +1781,81 @@ p = post.title
 | Setting | Default | Meaning |
 | --- | --- | --- |
 | `enabled` | `true` | `true` runs the rule, `false` turns it off |
+
+#### JavaScript, from Herb and erb_lint
+
+##### [UnsafeJavaScriptAttribute](https://levups.github.io/super-slim/tools.html#UnsafeJavaScriptAttribute)
+
+On by default
+
+The browser decodes an attribute's entities before it runs it as JavaScript: HTML escaping turns a quote into `&#39;`, which comes back as a quote and ends the string, so a value can run as code. `to_json` writes a value JavaScript reads back as data; a Stimulus param or value keeps the Ruby out of JavaScript altogether.
+
+Flagged
+
+```slim
+button onclick="share('#{post.title}')" type="button" Share
+```
+
+Ruby in `onclick` runs as JavaScript, which HTML escaping does not protect: pass it through `to_json`, or move the handler to JavaScript
+
+Clean
+
+```slim
+button data-action="share#open" data-share-title-param=post.title type="button" Share
+```
+
+| Setting | Default | Meaning |
+| --- | --- | --- |
+| `enabled` | `true` | `true` runs the rule, `false` turns it off |
+
+##### [UnsafeScriptInterpolation](https://levups.github.io/super-slim/tools.html#UnsafeScriptInterpolation)
+
+Off by default
+
+In a script, `#{}` writes `&quot;` and `&#39;` into strings, which users then see, and Ruby outside quotes runs as code. `#{{ value.to_json }}` writes a JavaScript value: Rails' `to_json` escapes `<`, `>` and `&`, so that it cannot close the script.
+
+Flagged
+
+```slim
+script nonce=content_security_policy_nonce
+  | share("#{post.title}")
+```
+
+`#{}` in JavaScript writes HTML entities into strings and lets code through outside them: write `#{{ value.to_json }}`
+
+Clean
+
+```slim
+div data-controller="share" data-share-title-value=post.title
+```
+
+| Setting | Default | Meaning |
+| --- | --- | --- |
+| `enabled` | `false` | `true` runs the rule, `false` turns it off |
+
+##### [ScriptNonce](https://levups.github.io/super-slim/tools.html#ScriptNonce)
+
+Off by default
+
+A Content Security Policy that allows scripts by nonce blocks every script without one, with only an error in the browser console. Turn the rule on in apps whose policy uses `content_security_policy_nonce`.
+
+Flagged
+
+```slim
+script src="/analytics.js"
+```
+
+A Content Security Policy with nonces blocks this script: give it `nonce=content_security_policy_nonce`
+
+Clean
+
+```slim
+script src="/analytics.js" nonce=content_security_policy_nonce
+```
+
+| Setting | Default | Meaning |
+| --- | --- | --- |
+| `enabled` | `false` | `true` runs the rule, `false` turns it off |
 
 #### HTML and accessibility, from Herb and jsx-a11y
 

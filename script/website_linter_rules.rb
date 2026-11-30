@@ -66,7 +66,12 @@ EXAMPLE_BY_RULE = {
   "AriaBooleanValue" => Example.new(".toast aria-atomic=true\n", ".toast aria-atomic=\"true\"\n"),
   "AriaRole" => Example.new("div role=\"buton\"\n", "div role=\"button\"\n"),
   "AriaAttribute" => Example.new("button aria-lable=\"Close\" type=\"button\"\n", "button aria-label=\"Close\" type=\"button\"\n"),
-  "ButtonType" => Example.new("button Save\n", "button type=\"submit\" Save\n")
+  "ButtonType" => Example.new("button Save\n", "button type=\"submit\" Save\n"),
+  "UnsafeJavaScriptAttribute" => Example.new("button onclick=\"share('\#{post.title}')\" type=\"button\" Share\n",
+    "button data-action=\"share#open\" data-share-title-param=post.title type=\"button\" Share\n"),
+  "UnsafeScriptInterpolation" => Example.new("script nonce=content_security_policy_nonce\n  | share(\"\#{post.title}\")\n",
+    "div data-controller=\"share\" data-share-title-value=post.title\n"),
+  "ScriptNonce" => Example.new("script src=\"/analytics.js\"\n", "script src=\"/analytics.js\" nonce=content_security_policy_nonce\n")
 }.freeze
 
 RULES_BY_GROUP = {
@@ -79,6 +84,7 @@ RULES_BY_GROUP = {
       SlimSyntax EmbeddedEngines HardcodedText],
   "Conditionals, from RuboCop" => %w[SoleNestedConditional NegatedIfElseCondition UnlessElse],
   "Rails conventions" => %w[InstanceVariables StrictLocals UnusedLocals],
+  "JavaScript, from Herb and erb_lint" => %w[UnsafeJavaScriptAttribute UnsafeScriptInterpolation ScriptNonce],
   "HTML and accessibility, from Herb and jsx-a11y" =>
     %w[DuplicateId ImageAlt IframeTitle AnchorHref NestedLinks PositiveTabindex BooleanAttributeValue AriaBooleanValue AriaRole AriaAttribute ButtonType]
 }.freeze
@@ -152,7 +158,15 @@ WHY_BY_RULE = {
   "AriaRole" => "Assistive technologies ignore a role they do not know, so a typo drops the meaning you added.",
   "AriaAttribute" => "Assistive technologies ignore an `aria-*` attribute they do not know, so a typo does nothing.",
   "ButtonType" => "A `button` without `type` submits its form: saying `button` or `submit` avoids a submission " \
-    "nobody meant."
+    "nobody meant.",
+  "UnsafeJavaScriptAttribute" => "The browser decodes an attribute's entities before it runs it as JavaScript: " \
+    "HTML escaping turns a quote into `&#39;`, which comes back as a quote and ends the string, so a value can run as code. " \
+    "`to_json` writes a value JavaScript reads back as data; a Stimulus param or value keeps the Ruby out of JavaScript altogether.",
+  "UnsafeScriptInterpolation" => "In a script, `\#{}` writes `&quot;` and `&#39;` into strings, which users then see, " \
+    "and Ruby outside quotes runs as code. `\#{{ value.to_json }}` writes a JavaScript value: Rails' `to_json` escapes " \
+    "`<`, `>` and `&`, so that it cannot close the script.",
+  "ScriptNonce" => "A Content Security Policy that allows scripts by nonce blocks every script without one, with only an " \
+    "error in the browser console. Turn the rule on in apps whose policy uses `content_security_policy_nonce`."
 }.freeze
 
 # What the rule checks, a few words for the table of rules.
@@ -197,7 +211,10 @@ SUMMARY_BY_RULE = {
   "AriaBooleanValue" => "ARIA states are strings",
   "AriaRole" => "Roles that exist",
   "AriaAttribute" => "`aria-*` attributes that exist",
-  "ButtonType" => "Buttons have `type`"
+  "ButtonType" => "Buttons have `type`",
+  "UnsafeJavaScriptAttribute" => "Ruby in `on*` attributes and `javascript:` URLs goes through `to_json`",
+  "UnsafeScriptInterpolation" => "Ruby in scripts goes through `to_json`",
+  "ScriptNonce" => "Scripts carry the Content Security Policy nonce"
 }.freeze
 
 # What each option of a rule's DEFAULTS holds, printed beside its default value.

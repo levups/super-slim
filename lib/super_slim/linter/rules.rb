@@ -633,8 +633,11 @@ module SuperSlim
           when AST::Control then code_reason(node.code)
           when AST::Tag then node.attributes.flat_map { attribute_reasons(_1) }
           when AST::InlineHtml then text_reasons(node.text)
-          # The text of a `ruby:` block is code, read whole with the block.
-          when AST::Text then ruby_block?(ancestors.last) ? [] : text_reasons(node.text)
+          # The text of a `ruby:` block is code, read whole with the block. In a `javascript:` block, `\#{{}}` around
+          # `to_json` is what UnsafeScriptInterpolation asks for.
+          when AST::Text
+            parent = ancestors.last
+            ruby_block?(parent) ? [] : text_reasons(node.text, script: parent.is_a?(AST::Embedded) && parent.engine == "javascript")
           when AST::Embedded
             [*node.attributes.flat_map { attribute_reasons(_1) }, *(code_reason(ruby_block_code(node)) if ruby_block?(node))]
           else []
@@ -651,9 +654,10 @@ module SuperSlim
         end
 
         # `==` before literal text skips escaping nothing but what the author wrote: only interpolations count.
-        def text_reasons(text, escape: true)
+        def text_reasons(text, escape: true, script: false)
           Compiler.interpolation_parts(text).flat_map do |kind, code, escape_interpolation|
             next [] unless kind == :dynamic
+            next code_reason(code) if script && !escape_interpolation && code.match?(UnsafeScriptInterpolation::SAFE_RAW_CODE)
 
             [*("`==`" unless escape), *("`\#{{}}`" unless escape_interpolation), *code_reason(code)]
           end.uniq
@@ -663,6 +667,135 @@ module SuperSlim
           return [] unless (call = code[SKIPS_ESCAPING])
 
           [call.start_with?(".") ? "`html_safe`" : "`raw`"]
+        end
+      end
+
+      # After Herb's erb-no-unsafe-js-attribute. The browser decodes an attribute's entities before it runs it as
+      # JavaScript: HTML escaping turns a quote into `&#39;`, which comes back as a quote that ends the string.
+      class UnsafeJavaScriptAttribute < Rule
+        HANDLER = /\Aon[a-z]+\z/
+        URL_ATTRIBUTES = %w[href src action formaction].freeze
+        JAVASCRIPT_URL = /\A\s*javascript:/i
+        # Ruby that comes out as a JavaScript value: JSON, an escaped string, a number, or a string literal.
+        SAFE_CODE = /(?:\.to_json|\.to_i|\.to_f)\s*\z|\A\s*(?:json_escape|escape_javascript|j)[ (]|\A\s*(?:\d+|(["'])[^"'#\\]*\1)\s*\z/
+
+        def offenses(document, _source)
+          enum_for(:each_tag, document).flat_map do |tag,|
+            tag.attributes.filter_map do |attribute|
+              next unless attribute.respond_to?(:name) && javascript?(attribute) && unsafe?(attribute)
+
+              place = attribute.name.match?(HANDLER) ? "`#{attribute.name}`" : "a `javascript:` URL"
+              offense(document, document.line_of(tag),
+                "Ruby in #{place} runs as JavaScript, which HTML escaping does not protect: pass it through `to_json`, or move the handler to JavaScript")
+            end
+          end
+        end
+
+        private
+
+        def javascript?(attribute)
+          attribute.name.match?(HANDLER) ||
+            (URL_ATTRIBUTES.include?(attribute.name) && attribute.is_a?(AST::QuotedAttribute) && attribute.text.match?(JAVASCRIPT_URL))
+        end
+
+        def unsafe?(attribute)
+          case attribute
+          when AST::CodeAttribute then !attribute.code.strip.sub(/\A\((.*)\)\z/m, '\1').match?(SAFE_CODE)
+          when AST::QuotedAttribute
+            Compiler.interpolation_parts(attribute.text).any? { |kind, code| kind == :dynamic && !code.match?(SAFE_CODE) }
+          else false
+          end
+        end
+      end
+
+      # After Herb's erb-no-unsafe-script-interpolation. In a `javascript:` block or a `script` tag, `#{}` writes
+      # `&quot;` and `&#39;` into JavaScript strings, and lets Ruby outside quotes through as code.
+      class UnsafeScriptInterpolation < Rule
+        DEFAULTS = {enabled: false}.freeze
+        # Rails' to_json escapes <, > and &, so that a value cannot close the script.
+        SAFE_RAW_CODE = /\.to_json\s*\z|\A\s*(?:json_escape|escape_javascript|j)[ (]/
+        NUMBER_CODE = /\.to_[if]\s*\z|\A\s*\d+\s*\z/
+
+        def offenses(document, _source)
+          document.enum_for(:each_node).flat_map do |node,|
+            next [] unless script?(node)
+
+            each_script_text(node, document.line_of(node)).flat_map do |text, lineno|
+              Compiler.interpolation_parts(text.text).filter_map do |kind, code, escape|
+                next unless kind == :dynamic && (message = message_for(code, escape))
+
+                offense(document, lineno, message)
+              end
+            end
+          end
+        end
+
+        private
+
+        def script?(node)
+          (node.is_a?(AST::Embedded) && node.engine == "javascript") || (node.is_a?(AST::Tag) && node.name == "script")
+        end
+
+        # The texts of the script with their lines: each line of a block follows a newline.
+        def each_script_text(node, lineno)
+          children = node.is_a?(AST::Tag) ? node.content : node.children
+          texts = []
+          (children || []).flat_map { _1.is_a?(AST::TextBlock) ? _1.children : [_1] }.each do |child|
+            if child == AST::NEWLINE
+              lineno += 1
+            elsif child.is_a?(AST::Text)
+              texts << [child, lineno]
+            end
+          end
+          texts
+        end
+
+        def message_for(code, escape)
+          if escape
+            return if code.match?(NUMBER_CODE)
+            return "`\#{}` renders the quotes of `to_json` as `&quot;`: write `\#{{#{code.strip}}}`" if code.match?(/\.to_json\s*\z/)
+
+            "`\#{}` in JavaScript writes HTML entities into strings and lets code through outside them: write `\#{{ value.to_json }}`"
+          elsif !code.match?(SAFE_RAW_CODE)
+            "`\#{{}}` writes Ruby into JavaScript as it is: write `\#{{ value.to_json }}`"
+          end
+        end
+      end
+
+      # After Herb's html-require-script-nonce and erb_lint's RequireScriptNonce, for apps whose Content Security
+      # Policy allows scripts by nonce.
+      class ScriptNonce < Rule
+        DEFAULTS = {enabled: false}.freeze
+        JAVASCRIPT_TYPES = ["", "module", "importmap", "text/javascript", "application/javascript"].freeze
+        SCRIPT_HELPER = /\A\s*(javascript_tag|javascript_include_tag)\b/
+
+        def offenses(document, _source)
+          document.enum_for(:each_node).filter_map do |node,|
+            message = message_for(node) or next
+            offense(document, document.line_of(node), "A Content Security Policy with nonces blocks this #{message}")
+          end
+        end
+
+        private
+
+        def message_for(node)
+          case node
+          when AST::Tag
+            "script: give it `nonce=content_security_policy_nonce`" if node.name == "script" && javascript_type?(node) && !nonce?(node)
+          when AST::Embedded
+            "block: write `javascript nonce=content_security_policy_nonce:`" if node.engine == "javascript" && !nonce?(node)
+          when AST::Output
+            "script: pass `nonce: true` to `#{$1}`" if node.code =~ SCRIPT_HELPER && !node.code.include?("nonce")
+          end
+        end
+
+        def javascript_type?(tag)
+          type = tag.attributes.find { _1.respond_to?(:name) && _1.name == "type" } or return true
+          (value = literal_value(type)).nil? || JAVASCRIPT_TYPES.include?(value.strip.downcase)
+        end
+
+        def nonce?(node)
+          node.attributes.any? { _1.is_a?(AST::Splat) || (_1.respond_to?(:name) && _1.name == "nonce") }
         end
       end
 
