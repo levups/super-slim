@@ -90,7 +90,8 @@ function renderHome(benchmarks) {
     tile(formatRatio(ratio.renderAllocations), "fewer allocations per render", `${named(benchmarks.engines, "SuperSlim").render_allocations} objects instead of ${named(benchmarks.engines, "Slim").render_allocations}`));
   if (ratio.lint) {
     const slimLint = benchmarks.tools.commands.find((command) => command.name.startsWith("slim-lint"));
-    built.push(tile(formatRatio(ratio.lint), "less CPU than slim-lint",
+    // A percentage: "1.1×" would hide a gap this small.
+    built.push(tile(`${Math.round((1 - 1 / ratio.lint) * 100)}%`, "less CPU than slim-lint",
       `${formatNumber(benchmarks.tools.templates)} templates: ${formatSeconds(named(benchmarks.tools.commands, "super-slim lint").milliseconds)} on ${benchmarks.tools.processors} cores, ${formatSeconds(slimLint.milliseconds)} for slim-lint on one`));
   }
   const corpusCount = benchmarks.corpora.length;
@@ -107,14 +108,8 @@ function hideSection(id, hidden) {
   document.querySelector(`a[href="#${id}"]`).closest("li").hidden = hidden;
 }
 
-// Whatever the run left out or a failure kept from rendering: no section stays with nothing but its note.
-function hideEmptySections() {
-  hideSection("apps", !document.getElementById("corpora").children.length);
-  hideSection("tooling", !document.getElementById("tools").children.length);
-}
-
-// Each section of the benchmarks page renders on its own and appends at once, so one that throws leaves the others,
-// and hideEmptySections() then hides it.
+// Each section of the benchmarks page renders on its own and appends at once, so one that throws leaves the others
+// and says so in its own note.
 function renderPage(benchmarks) {
   const charts = METRICS.map((metric) => columnChart({ ...metric, rows: benchmarks.engines.map((engine) => ({ name: engine.name, label: `${engine.name} ${engine.version}`, value: engine[metric.key] })) }));
   const note = `The same page — ${benchmarks.page} — written in Slim, Haml and ERB, compiled and rendered by each engine, which all produce the same HTML. ${measuredOn(benchmarks)}`;
@@ -147,7 +142,7 @@ function renderTools(benchmarks) {
   // SKIP_SLIM_LINT=1 leaves slim-lint out of the run, and then out of the note.
   const withSlimLint = tools.commands.some((command) => command.name.startsWith("slim-lint"));
   fill("#tools-note", withSlimLint
-    ? `super-slim splits the templates between ${tools.processors} processes, one per core; slim-lint uses one. CPU time adds up every process, so it compares the work itself. slim-lint runs without its RuboCop linter, which SuperSlim has no equivalent of. Median of 3 runs.`
+    ? `super-slim splits the templates between ${tools.processors} processes, one per core; slim-lint uses one. CPU time adds up every process, so it compares the work itself. slim-lint runs with YJIT, as super-slim does, and without its RuboCop linter, which SuperSlim has no equivalent of. Median of 3 runs.`
     : `super-slim splits the templates between ${tools.processors} processes, one per core. CPU time adds up every process. slim-lint was left out of this run. Median of 3 runs.`);
 }
 
@@ -165,12 +160,14 @@ const benchmarksPage = Boolean(document.getElementById("charts"));
 fetch("benchmarks.json").then((response) => response.json()).then((benchmarks) => {
   attempt(renderHome, "#tiles-note", benchmarks);
   if (!benchmarksPage) return;
+  // A section the run left out is hidden, with its entry in the contents.
+  hideSection("apps", !benchmarks.corpora.length);
+  hideSection("tooling", !benchmarks.tools);
   attempt(renderPage, "#bench-note", benchmarks);
-  attempt(renderCorpora, null, benchmarks);
-  attempt(renderTools, null, benchmarks);
+  attempt(renderCorpora, "#apps-note", benchmarks);
+  attempt(renderTools, "#tools-note", benchmarks);
 }, (error) => {
   console.error(error);
   fill("#bench-note, #tiles-note", "The benchmark numbers could not be loaded: see docs/benchmarks.json in the repository.");
-}).finally(() => {
-  if (benchmarksPage) hideEmptySections();
+  if (benchmarksPage) ["apps", "tooling"].forEach((id) => hideSection(id, true));
 });

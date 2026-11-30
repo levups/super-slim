@@ -26,7 +26,7 @@ require_relative "corpus_support"
 render = !ARGV.delete("--render").nil?
 Corpus.stub_missing_constants! if render
 report_path = ARGV.delete_at(ARGV.index("--report") + 1).tap { ARGV.delete("--report") } if ARGV.include?("--report")
-paths = ARGV.flat_map { |argument| Dir.glob("**/*.slim", base: File.expand_path(argument)).map { File.join(File.expand_path(argument), _1) }.select { File.lstat(_1).file? } }.sort
+paths = ARGV.flat_map { |argument| Dir.glob("**/*.slim", base: File.expand_path(argument)).map { File.join(File.expand_path(argument), _1) }.select { File.file?(_1) } }.sort
 abort "No .slim file under #{ARGV.join(", ")}" if paths.empty?
 
 linter = SuperSlim::Linter.new

@@ -29,7 +29,7 @@ digest_or_error = ->(&block) { Corpus.compile_error_or { Digest::SHA256.hexdiges
 paths = ARGV.flat_map do |argument|
   next [File.expand_path(argument)] if File.file?(argument)
 
-  Dir.glob("**/*.slim", base: File.expand_path(argument)).map { File.join(File.expand_path(argument), _1) }.select { File.lstat(_1).file? }
+  Dir.glob("**/*.slim", base: File.expand_path(argument)).map { File.join(File.expand_path(argument), _1) }.select { File.file?(_1) }
 end.sort
 if formatted
   puts JSON.generate(paths.to_h { |path| [path, Corpus.compile_error_or { SuperSlim::Formatter.new.call(File.read(path)) }] })
