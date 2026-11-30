@@ -33,8 +33,8 @@ def unbundled(&)
 end
 
 # The templates super-slim lint reads in a directory: regular files outside the directories it skips, so the
-# template count matches what the tools are timed on. With `skip: false`, every .slim file, symlinked files included, as
-# the compile corpus takes them. Through base:, so `app[v2]` isn't read as a pattern.
+# template count matches what the tools are timed on. With `skip: false`, every .slim file outside hidden directories,
+# symlinked files included, as the compile corpus takes them. Through base:, so `app[v2]` isn't read as a pattern.
 def slim_paths(directory, skip: true)
   paths = Dir.glob("**/*.slim", base: directory)
   paths = paths.reject { _1.match?(SuperSlim::CLI::SKIPPED_DIRECTORIES) } if skip
@@ -65,14 +65,6 @@ public_corpus = PUBLIC_CORPUS_DIRECTORY if File.directory?(PUBLIC_CORPUS_DIRECTO
 if public_corpus && slim_paths(public_corpus, skip: false).empty?
   abort "#{public_corpus} has no .slim template: rerun rake corpus:fetch, or delete it to bench without it"
 end
-# slim-lint walks every file, hidden and vendored ones included, where super-slim skips some: the two would lint
-# different sets, and the CPU comparison would flatter super-slim.
-if public_corpus
-  every_file = Dir.glob("**/*.slim", File::FNM_DOTMATCH, base: public_corpus).select { File.file?(File.join(public_corpus, _1)) }
-  skipped = every_file.size - slim_paths(public_corpus).size
-  abort "#{public_corpus}: super-slim skips #{skipped} templates slim-lint would lint, remove them" unless skipped.zero?
-end
-
 # slim-lint is timed on the public corpus only, so it is looked up only when that corpus is there.
 # Through sh: `command` is a shell builtin, with no executable of that name on Linux.
 if public_corpus && ENV["SKIP_SLIM_LINT"] != "1"
@@ -89,6 +81,27 @@ if slim_lint
   end
   abort "#{slim_lint} --version: #{$?}: #{hint}" unless $?.success?
   slim_lint_version = slim_lint_output[/\d[\d.]*/] or abort "#{slim_lint} --version printed no version: #{slim_lint_output.inspect}"
+
+  # RUBY_YJIT_ENABLE is ignored without a word by a Ruby built without YJIT, which slim-lint's shim may reach:
+  # asked of slim-lint's own Ruby, through RUBYOPT, since its binstub or shim picks the interpreter.
+  probe = File.join(Dir.mktmpdir("super-slim-bench-yjit"), "probe.rb")
+  File.write(probe, %(warn "yjit=\#{defined?(RubyVM::YJIT) && RubyVM::YJIT.enabled?}"\n))
+  yjit = unbundled do
+    IO.popen({"RUBY_YJIT_ENABLE" => "1", "RUBYOPT" => "-r#{probe}"}, [slim_lint, "--version"], err: [:child, :out], &:read)
+  end
+  FileUtils.rm_rf(File.dirname(probe))
+  abort "#{slim_lint} runs without YJIT, so it can't be compared with super-slim: #{hint}" unless yjit.include?("yjit=true")
+
+  # slim-lint walks every file, hidden and vendored ones included, where super-slim skips some: the two would lint
+  # different sets, and the CPU comparison would flatter super-slim.
+  slim_lint_files = Dir.glob("**/*", File::FNM_DOTMATCH, base: public_corpus).select do
+    File.extname(_1) == ".slim" && File.file?(File.join(public_corpus, _1))
+  end
+  skipped = slim_lint_files - slim_paths(public_corpus).map { _1.delete_prefix("#{public_corpus}/") }
+  unless skipped.empty?
+    abort "#{public_corpus}: super-slim skips #{skipped.size} templates slim-lint would lint, remove them or SKIP_SLIM_LINT=1:\n" +
+      skipped.first(5).join("\n")
+  end
 end
 
 # An uncaught exception, a dead Parallel worker's among them, ends with this on stderr (a backtick before Ruby 3.4).
@@ -133,7 +146,7 @@ def check_tool_run(tool, status)
   crashes = output.grep(tool.crash)
   return if tool.ok.include?(status.exitstatus) && crashes.empty?
 
-  rerun = [*tool.environment.map { |name, value| "#{name}=#{Shellwords.escape(value)}" }, *("bundle exec" unless tool.unbundled), Shellwords.join(tool.command)].join(" ")
+  rerun = [*tool.environment.map { |name, value| "#{name}=#{Shellwords.escape(value)}" }, *("bundle exec" if defined?(Bundler) && !tool.unbundled), Shellwords.join(tool.command)].join(" ")
   abort [
     "#{tool.name}: #{status}, did not finish:", *crashes.first(5), *output.last(10),
     "Run #{rerun} to see why#{", or #{tool.hint}" if tool.hint}"

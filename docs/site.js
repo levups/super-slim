@@ -171,4 +171,8 @@ fetch("benchmarks.json").then((response) => response.json()).then((benchmarks) =
   console.error(error);
   fill("#bench-note, #tiles-note", "The benchmark numbers could not be loaded: see docs/benchmarks.json in the repository.");
   if (benchmarksPage) ["apps", "tooling"].forEach((id) => hideSection(id, true));
+}).catch((error) => {
+  // Whatever throws outside attempt(), so the page never stays on "Loading the latest numbers…".
+  console.error(error);
+  fill("#bench-note, #tiles-note", "The benchmark numbers could not be shown: see docs/benchmarks.json in the repository.");
 });
