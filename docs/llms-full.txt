@@ -471,6 +471,7 @@ bundle exec rubocop
 FUZZ_SEED=42 FUZZ_CASES=20000 bundle exec ruby -Ilib -Itest test/fuzz_test.rb
 bundle exec ruby -Ilib bench/corpus.rb path/to/app               # compile time and allocations against Slim
 bundle exec ruby --yjit -Ilib bench/render.rb                    # render speed and allocations against Slim
+bundle exec ruby -Ilib bench/memory.rb path/to/app               # memory of the compiled templates against Slim
 bundle exec rake docs                                            # rebuild the linter rules page of the website
 ```
 
