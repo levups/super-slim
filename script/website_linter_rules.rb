@@ -117,8 +117,8 @@ WHY_BY_RULE = {
   "DatabaseQueries" => "A query written in a template runs while the page renders, out of sight of the controller, " \
     "and is easily repeated for each item of a list. Calls are matched by name, so a few may run on arrays: " \
     "turn the rule on with `include:`, or silence a line with the disable comment. " \
-    "A constant in capitals (`Post::STATES.first`) is not taken for a model, though `where`, `pluck` and the like " \
-    "are still flagged on it.",
+    "A constant in capitals holds a value, not a model, when it sits in a namespace or has an underscore " \
+    "(`Post::STATES.first`, `MAX_SIZES.last`), even one holding a relation; `where`, `pluck` and the like are still flagged on it.",
   "SlimSyntax" => "SuperSlim reads these lines, Slim does not. Brakeman parses templates with Slim: " \
     "it reports such a template as an error and checks none of its Ruby.",
   "EmbeddedEngines" => "Inline JavaScript and CSS are sent again with every page, cached nowhere, " \

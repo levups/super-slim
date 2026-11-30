@@ -184,18 +184,20 @@ class LinterTest < Minitest::Test
       <b>\#{Post.count}</b>
       p \#{Post.where({draft: true}).size} drafts
       p = Date::DAYNAMES.index(Post::STATES.first)
-      p = SIZES.last
+      p = MAX_SIZES.last
       p = Admin::ROLES.find { _1.start_with?("a") }
       p = Post::ÉTATS.first
-      p = SIZES.where(large: true)
+      p = Post::IDS.first
+      p = Post::STATES.where(large: true)
       p = FAQ.all.size
+      p = RSVP.count + ::RSVP.count
       ruby:
-        state = Post::
+        state = Post:: # the first one
           STATES.first
     SLIM
     messages = linter.call("show.html.slim", source).map { |offense| "#{offense.lineno}: #{offense.message.split(" quer").first}" }
     assert_equal ["1: `where`, `exists?`", "2: `where`", "4: `Tag.order`", "10: `Admin::Post.last`", "11: `Post.find`", "12: `Post.count`",
-      "13: `Post.where`", "18: `where`", "19: `FAQ.all`"], messages
+      "13: `Post.where`", "19: `where`", "20: `FAQ.all`", "21: `RSVP.count`, `::RSVP.count`"], messages
     assert_empty SuperSlim::Linter.new.call("show.html.slim", source)
   end
 
