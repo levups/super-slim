@@ -247,7 +247,7 @@ too. Its rules come from other linters, so most will look familiar:
 | InstanceVariables (in partials) | haml-lint, Rails conventions | on |
 | StrictLocals (partials declare `/# locals:`) | Rails 7.1 strict locals | off |
 | UnusedLocals (a local declared in `/# locals:` that the partial never reads) | Rails 7.1 strict locals | on |
-| DuplicateId, ImageAlt, IframeTitle, AnchorHref (also `href="#"` and `javascript:`), NestedLinks, PositiveTabindex, BooleanAttributeValue, AriaBooleanValue (`aria-*=true` renders no value, `aria-*=false` no attribute), AriaRole, AriaAttribute | Herb, eslint-plugin-jsx-a11y | on |
+| DuplicateId, DuplicateAttribute, ImageAlt, IframeTitle, AnchorHref (also `href="#"` and `javascript:`), NestedLinks, NestedForms (`button_to` included), BlockInParagraph, DetailsSummary, PositiveTabindex, BooleanAttributeValue, AriaBooleanValue (`aria-*=true` renders no value, `aria-*=false` no attribute), AriaRole, AriaAttribute | Herb, eslint-plugin-jsx-a11y | on |
 | ButtonType, InlineStyles, InlineEventHandlers (`onclick` and other `on*` attributes) | eslint-plugin-react, haml-lint | off |
 | DeprecatedClasses (`classes: {old: new}`, `old-*: new-*` for a prefix), DeprecatedAttributes (`attributes: {old: new}`), both with `preset: bootstrap5` | erb_lint | on, but empty |
 | UnescapedOutput (`==`, `html_safe`, `raw`, `#{{}}`) | Brakeman, erb_lint | off |
@@ -859,7 +859,7 @@ $ super-slim lint [PATH…]
 app/views/posts/_card.html.slim:3: [ImageAlt] Describe the image with `alt`, or mark it decorative with `alt=""`
 ```
 
-44 rules taken from slim-lint, haml-lint, erb_lint, RuboCop, Herb and eslint-plugin-jsx-a11y: layout, template hygiene, Ruby in templates, conditionals, Rails conventions, HTML and accessibility. It exits 1 when it reports an offense.
+48 rules taken from slim-lint, haml-lint, erb_lint, RuboCop, Herb and eslint-plugin-jsx-a11y: layout, template hygiene, Ruby in templates, conditionals, Rails conventions, HTML and accessibility. It exits 1 when it reports an offense.
 
 ### Ruby in templates
 
@@ -980,10 +980,14 @@ Every example runs through the linter when this page is generated: the flagged o
 | [ScriptNonce](https://levups.github.io/super-slim/tools.html#ScriptNonce) | Scripts carry the Content Security Policy nonce | off |  |
 | HTML and accessibility, from Herb and jsx-a11y |  |  |  |
 | [DuplicateId](https://levups.github.io/super-slim/tools.html#DuplicateId) | Each `id` once per template | on |  |
+| [DuplicateAttribute](https://levups.github.io/super-slim/tools.html#DuplicateAttribute) | Each attribute once per tag | on |  |
 | [ImageAlt](https://levups.github.io/super-slim/tools.html#ImageAlt) | Images have `alt` | on |  |
 | [IframeTitle](https://levups.github.io/super-slim/tools.html#IframeTitle) | Frames have `title` | on |  |
 | [AnchorHref](https://levups.github.io/super-slim/tools.html#AnchorHref) | Links have `href`, and it goes somewhere | on |  |
 | [NestedLinks](https://levups.github.io/super-slim/tools.html#NestedLinks) | No link inside a link | on |  |
+| [NestedForms](https://levups.github.io/super-slim/tools.html#NestedForms) | No form inside a form | on |  |
+| [BlockInParagraph](https://levups.github.io/super-slim/tools.html#BlockInParagraph) | No block element inside a `p` | on |  |
+| [DetailsSummary](https://levups.github.io/super-slim/tools.html#DetailsSummary) | `details` have a `summary` | on |  |
 | [PositiveTabindex](https://levups.github.io/super-slim/tools.html#PositiveTabindex) | No positive `tabindex` | on |  |
 | [BooleanAttributeValue](https://levups.github.io/super-slim/tools.html#BooleanAttributeValue) | Boolean attributes take `true` or `false` | on |  |
 | [AriaBooleanValue](https://levups.github.io/super-slim/tools.html#AriaBooleanValue) | ARIA states are strings | on |  |
@@ -1885,6 +1889,30 @@ Clean
 | --- | --- | --- |
 | `enabled` | `true` | `true` runs the rule, `false` turns it off |
 
+##### [DuplicateAttribute](https://levups.github.io/super-slim/tools.html#DuplicateAttribute)
+
+On by default
+
+Slim refuses to compile a tag that names an attribute twice, `class` aside: the template fails when it renders, not when it is written.
+
+Flagged
+
+```slim
+a href="/posts" href=posts_path Posts
+```
+
+`href` is given twice: Slim fails with “Multiple href attributes specified”
+
+Clean
+
+```slim
+a href=posts_path Posts
+```
+
+| Setting | Default | Meaning |
+| --- | --- | --- |
+| `enabled` | `true` | `true` runs the rule, `false` turns it off |
+
 ##### [ImageAlt](https://levups.github.io/super-slim/tools.html#ImageAlt)
 
 On by default
@@ -1977,6 +2005,90 @@ Clean
 ```slim
 a href="/a" A
 a href="/b" B
+```
+
+| Setting | Default | Meaning |
+| --- | --- | --- |
+| `enabled` | `true` | `true` runs the rule, `false` turns it off |
+
+##### [NestedForms](https://levups.github.io/super-slim/tools.html#NestedForms)
+
+On by default
+
+HTML forbids a form inside a form: browsers drop the inner one, so its fields and buttons submit the outer form. `button_to` renders a form of its own.
+
+Flagged
+
+```slim
+form action="/posts" method="post"
+  = button_to "Delete", post_path(post), method: :delete
+```
+
+`button_to` renders a form, inside another form: browsers drop it, and its button submits the outer one
+
+Clean
+
+```slim
+form action="/posts" method="post"
+  button type="submit" Save
+= button_to "Delete", post_path(post), method: :delete
+```
+
+| Setting | Default | Meaning |
+| --- | --- | --- |
+| `enabled` | `true` | `true` runs the rule, `false` turns it off |
+
+##### [BlockInParagraph](https://levups.github.io/super-slim/tools.html#BlockInParagraph)
+
+On by default
+
+A paragraph holds only phrasing content: browsers close the `p` before a `div`, a list or a heading, and turn its closing tag into an empty paragraph. The page is not built as written, and CSS aimed at `p` misses what follows.
+
+Flagged
+
+```slim
+p
+  | Plans include:
+  ul
+    li Backups
+```
+
+Browsers close the `p` before this `ul`, and leave the rest outside it: make the paragraph a `div`
+
+Clean
+
+```slim
+div
+  p Plans include:
+  ul
+    li Backups
+```
+
+| Setting | Default | Meaning |
+| --- | --- | --- |
+| `enabled` | `true` | `true` runs the rule, `false` turns it off |
+
+##### [DetailsSummary](https://levups.github.io/super-slim/tools.html#DetailsSummary)
+
+On by default
+
+A `summary` is what users click to open a `details`: without one, browsers show a generic “Details” in the browser's language rather than the page's.
+
+Flagged
+
+```slim
+details
+  p Backups run every night.
+```
+
+Give `details` a `summary`: browsers label it with a generic “Details” without one
+
+Clean
+
+```slim
+details
+  summary Backups
+  p Backups run every night.
 ```
 
 | Setting | Default | Meaning |

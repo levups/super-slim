@@ -458,6 +458,71 @@ module SuperSlim
         end
       end
 
+      # Slim refuses to compile a tag that names an attribute twice, `class` aside, which it merges.
+      class DuplicateAttribute < Rule
+        MERGED = %w[class].freeze
+
+        def offenses(document, _source)
+          enum_for(:each_tag, document).flat_map do |tag,|
+            next [] if tag.attributes.size < 2
+            # With a splat, or a `data` or `aria` hash, attributes merge when the page renders, without an error.
+            next [] if tag.attributes.any? { _1.is_a?(AST::Splat) || (_1.is_a?(AST::CodeAttribute) && Compiler::HYPHENATED_ATTRIBUTES.include?(_1.name)) }
+
+            names = attribute_names(tag)
+            next [] if names.uniq.size == names.size
+
+            names.reject { MERGED.include?(_1) }.tally.filter_map do |name, count|
+              offense(document, document.line_of(tag), "`#{name}` is given twice: Slim fails with “Multiple #{name} attributes specified”") if count > 1
+            end
+          end
+        end
+      end
+
+      # After Herb's html-no-nested-forms. A `button_to` renders a form of its own.
+      class NestedForms < Rule
+        def offenses(document, _source)
+          document.enum_for(:each_node).filter_map do |node, ancestors|
+            next unless ancestors.inside_form
+
+            if node.is_a?(AST::Tag) && node.name == "form"
+              offense(document, document.line_of(node), "A form inside a form: browsers drop the inner `form`, and its fields submit with the outer one")
+            elsif node.is_a?(AST::Output) && (helper = node.code[FORM_HELPER])
+              offense(document, document.line_of(node),
+                "`#{helper.strip}` renders a form, inside another form: browsers drop it, and its button submits the outer one")
+            end
+          end
+        end
+      end
+
+      # The HTML parser closes an open `p` before these elements: the page is not built as written.
+      class BlockInParagraph < Rule
+        def offenses(document, _source)
+          # XHTML closes a `p` only where it is written.
+          return [] if document.xml?
+
+          enum_for(:each_tag, document).filter_map do |tag, ancestors|
+            next unless ancestors.inside_paragraph && PARAGRAPH_CLOSERS.include?(tag.name)
+
+            offense(document, document.line_of(tag),
+              "Browsers close the `p` before this `#{tag.name}`, and leave the rest outside it: make the paragraph a `div`")
+          end
+        end
+      end
+
+      # After Herb's html-details-has-summary.
+      class DetailsSummary < Rule
+        def offenses(document, _source)
+          enum_for(:each_tag, document, "details").filter_map do |tag,|
+            children = (tag.content || []).reject { _1 == AST::NEWLINE || _1.is_a?(AST::Comment) }
+            # Code may render the summary.
+            next if children.any? { _1.is_a?(AST::Output) || _1.is_a?(AST::Control) || _1.is_a?(AST::InlineHtml) }
+            next if children.any? { _1.is_a?(AST::Tag) && _1.name == "summary" }
+
+            offense(document, document.line_of(tag), "Give `details` a `summary`: browsers label it with a generic “Details” without one")
+          end
+        end
+      end
+
       class PositiveTabindex < Rule
         def offenses(document, _source)
           enum_for(:each_tag, document).flat_map do |tag,|
