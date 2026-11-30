@@ -119,8 +119,7 @@ jobs:
   prism:
     name: Ruby 3.3 · Prism 0.19
     if: ${{ !github.event.pull_request.draft }}
-    # Prism 0.19 builds with -Werror, which the GCC of ubuntu-latest fails on (calloc-transposed-args, 2026-11-18).
-    runs-on: ubuntu-22.04
+    runs-on: ubuntu-latest
     timeout-minutes: 5
     env:
       BUNDLE_GEMFILE: gemfiles/prism_0_19.gemfile
@@ -144,6 +143,9 @@ jobs:
           bundler-cache: true
         env:
           BUNDLER_VERSION: 4.1.1
+          # Prism 0.19's Makefile builds with -Werror, which newer GCCs fail on (calloc-transposed-args,
+          # dangling-pointer); a CFLAGS from MAKEFLAGS replaces it, for the other extensions of this bundle too.
+          MAKEFLAGS: 'CFLAGS=-g\ -O2\ -fPIC'
       - name: Check Prism is the one Ruby ships
         run: bundle exec ruby -e 'require "prism"; abort Prism::VERSION unless Prism::VERSION == "0.19.0"'
       - name: Run the formatter and linter tests
