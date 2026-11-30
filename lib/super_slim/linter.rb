@@ -124,8 +124,13 @@ module SuperSlim
     def self.configuration(directory = Dir.pwd, path: configuration_path(directory))
       return check_configuration({}) unless path
 
-      configuration = YAML.safe_load_file(path) || {}
-      check_configuration(configuration, File.absolute_path?(path) ? relative_to_current_directory(path) : path)
+      name = File.absolute_path?(path) ? relative_to_current_directory(path) : path
+      begin
+        configuration = YAML.safe_load_file(path) || {}
+      rescue Psych::Exception => exception
+        raise Error, "#{name}: #{exception.message.sub(/\A\(#{Regexp.escape(path)}\): /, "")}"
+      end
+      check_configuration(configuration, name)
     end
 
     def self.relative_to_current_directory(path)
@@ -237,14 +242,18 @@ module SuperSlim
 
     private
 
-    # A template outside the configuration's directory, under --config config/super-slim.yml, is `../app/…`.
+    # A template outside the configuration's directory, under --config config/super-slim.yml, is `../app/…`. By hand:
+    # Pathname#relative_path_from reads a constant no Ractor but the main one can.
     def relative_path(path)
       absolute_path = File.absolute_path(path)
       return absolute_path.delete_prefix(@root) if absolute_path.start_with?(@root)
 
-      Pathname.new(absolute_path).relative_path_from(@root).to_s
-    rescue ArgumentError # another drive, on Windows
-      absolute_path
+      root_parts = @root.split(File::SEPARATOR)
+      path_parts = absolute_path.split(File::SEPARATOR)
+      return absolute_path unless root_parts.first == path_parts.first # another drive, on Windows
+
+      shared = root_parts.zip(path_parts).take_while { |root_part, path_part| root_part == path_part }.size
+      File.join(*[".."] * (root_parts.size - shared), *path_parts.drop(shared))
     end
 
     BYTE_ORDER_MARK = "\xEF\xBB\xBF".b

@@ -315,7 +315,8 @@ class CLITest < Minitest::Test
       "fmt:\n  max_line_length: 0\n" => ".super-slim.yml: `fmt: max_line_length` must be a whole number above 0",
       "format:\n  attribute_delimiters: \"<>\"\n" => ".super-slim.yml: `format: attribute_delimiters` must be one of (), [], {}",
       "tailwind_classes: maybe\n" => ".super-slim.yml: `tailwind_classes` must be true or false",
-      "x: !ruby/object:Object {}\n" => "Tried to load unspecified class: Object"
+      "x: !ruby/object:Object {}\n" => ".super-slim.yml: Tried to load unspecified class: Object",
+      "linters: [\n" => ".super-slim.yml: did not find expected node content while parsing a flow node at line 2 column 1"
     }.each do |configuration, message|
       in_templates("p Hello\n") do |directory|
         File.write(File.join(directory, ".super-slim.yml"), configuration)

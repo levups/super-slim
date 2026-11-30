@@ -98,6 +98,14 @@ class RactorTest < Minitest::Test
     assert_equal expected, in_ractor { SuperSlim::Linter.new.call("page.slim", RactorTest::LINTED).map(&:to_s) }
   end
 
+  # Under --config config/super-slim.yml, a template in app/ is outside the configuration's directory.
+  def test_lints_a_template_outside_the_configuration_directory_in_a_ractor
+    skip_unless_ractors_can_escape_and_parse
+    linter = Ractor.make_shareable(SuperSlim::Linter.new({"InlineStyles" => {"enabled" => true, "include" => ["../app/**/*"]}}, "/srv/blog/config"))
+
+    assert_equal ["InlineStyles"], in_ractor(linter) { _1.call("/srv/blog/app/page.slim", "p style=\"a\" Hi\n").map(&:rule) }
+  end
+
   # Nothing else loaded on the main Ractor first: whatever is left to autoload, such as Set, loads in the Ractor.
   def test_formats_in_a_ractor_of_a_fresh_process
     skip_unless_ractors_can_escape_and_parse
