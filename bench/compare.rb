@@ -14,6 +14,7 @@ require "herb"
 require "herb/engine"
 require "etc"
 require "json"
+require "shellwords"
 require "slim"
 require "super_slim"
 
@@ -24,13 +25,34 @@ BENCHMARK_SECONDS = Integer(ENV.fetch("BENCHMARK_SECONDS", 5))
 PUBLIC_CORPUS_DIRECTORY = File.expand_path("../corpus/cache", __dir__)
 
 # slim-lint runs outside the bundle, which doesn't have it.
-def unbundled(&) = defined?(Bundler) ? Bundler.with_unbundled_env(&) : yield
+def unbundled(&)
+  defined?(Bundler) ? Bundler.with_unbundled_env(&) : yield
+end
+
+# Through base:, so a directory named like `app[v2]` isn't read as a pattern.
+def slim_paths(directory)
+  Dir.glob("**/*.slim", base: directory).map { File.join(directory, _1) }
+end
+
+# The templates of a corpus that both engines compile: the only ones a compile time can compare.
+def corpus_templates(directory)
+  slim_engine = Slim::Engine.new(format: :html, sort_attrs: false)
+  templates = slim_paths(directory).map { File.read(_1) }.select do |source|
+    SuperSlim.compile(source, file: "corpus.slim") && slim_engine.call(source)
+  rescue StandardError, ScriptError
+    false
+  end
+  # A corpus with nothing to compile would put 0 ms over 0 ms on the home page.
+  abort "#{directory}: no .slim template that both engines compile" if templates.empty?
+  templates
+end
 
 # Everything a run needs is checked before any timing, so a mistake stops it at once rather than after minutes.
 app_corpus = ENV["SUPER_SLIM_CORPUS"].to_s.strip
 app_corpus = app_corpus.empty? ? nil : File.expand_path(app_corpus)
 abort "SUPER_SLIM_CORPUS=#{ENV["SUPER_SLIM_CORPUS"]} is not a directory: give one app's views" if app_corpus && !File.directory?(app_corpus)
-abort "SUPER_SLIM_CORPUS=#{ENV["SUPER_SLIM_CORPUS"]} has no .slim template" if app_corpus && Dir[File.join(app_corpus, "**/*.slim")].empty?
+app_templates = corpus_templates(app_corpus) if app_corpus
+public_templates = corpus_templates(PUBLIC_CORPUS_DIRECTORY) if File.directory?(PUBLIC_CORPUS_DIRECTORY)
 
 # slim-lint is timed on the public corpus only, so it is looked up only when that corpus is there.
 # Through sh: `command` is a shell builtin, with no executable of that name on Linux.
@@ -43,8 +65,8 @@ if slim_lint
   hint = "gem install slim_lint for this Ruby, or SKIP_SLIM_LINT=1"
   begin
     slim_lint_output = unbundled { IO.popen([slim_lint, "--version"], &:read) }
-  rescue SystemCallError => error
-    abort "#{slim_lint} --version: #{error.message}: #{hint}"
+  rescue SystemCallError => exception
+    abort "#{slim_lint} --version: #{exception.message}: #{hint}"
   end
   abort "#{slim_lint} --version: #{$?}: #{hint}" unless $?.success?
   slim_lint_version = slim_lint_output[/\d[\d.]*/] or abort "#{slim_lint} --version printed no version: #{slim_lint_output.inspect}"
@@ -139,45 +161,39 @@ def median_seconds(runs, &block)
   timings.sort[runs / 2]
 end
 
-def compile_timings(directory)
+def compile_timings(templates)
   slim_engine = Slim::Engine.new(format: :html, sort_attrs: false)
-  templates = Dir[File.join(directory, "**/*.slim")].map { File.read(_1) }.select do |source|
-    SuperSlim.compile(source, file: "corpus.slim") && slim_engine.call(source)
-  rescue StandardError, ScriptError
-    false
-  end
-  # A corpus with nothing to compile would put 0 ms over 0 ms on the home page.
-  abort "#{directory}: no .slim template that both engines compile" if templates.empty?
   compile_corpus = {
     "SuperSlim" => -> { templates.each { SuperSlim.compile(_1, file: "corpus.slim") } },
     "Slim" => -> { templates.each { slim_engine.call(_1) } }
   }
   engines = compile_corpus.map do |name, compile|
     2.times { compile.call }
-    {name:, milliseconds: (median_seconds(7, &compile) * 1000).round, allocations: allocations_per_call(1, &compile)}
-  end
-  # Below this, rounding to the millisecond moves the ratio by several percent, and the home page shows the lower one.
-  if engines.any? { _1[:milliseconds] < 20 }
-    abort "#{directory}: #{templates.size} templates compile in under 20 ms, too few to compare"
+    # A small app compiles in a few milliseconds: each sample repeats the corpus until it lasts 100 ms or more,
+    # and times under 100 ms keep three significant digits, so rounding doesn't move the ratio.
+    passes = (0.1 / median_seconds(3, &compile)).ceil.clamp(1, 1000)
+    milliseconds = median_seconds(7) { passes.times { compile.call } } / passes * 1000
+    {name:, milliseconds: (milliseconds < 100) ? milliseconds.round(2 - Math.log10(milliseconds).floor) : milliseconds.round, allocations: allocations_per_call(1, &compile)}
   end
   {templates: templates.size, engines:}
 end
 
 corpora = []
-corpora << {label: "A production Rails app", **compile_timings(app_corpus)} if app_corpus
-if File.directory?(PUBLIC_CORPUS_DIRECTORY)
+corpora << {label: "A production Rails app", **compile_timings(app_templates)} if app_templates
+if public_templates
   application_count = Dir.children(PUBLIC_CORPUS_DIRECTORY).count { File.directory?(File.join(PUBLIC_CORPUS_DIRECTORY, _1)) }
-  corpora << {label: "#{application_count} open-source projects", **compile_timings(PUBLIC_CORPUS_DIRECTORY)}
+  corpora << {label: "#{application_count} open-source projects", **compile_timings(public_templates)}
 end
 results[:corpora] = corpora
 
 # Wall time, and CPU time across processes: super-slim spreads templates over every core, slim-lint uses one.
 # `ok` lists the exit statuses of a full run; any other means the run stopped early and its time would look like a win.
-# It can't catch everything: super-slim also exits 1 on an uncaught exception, the status of offenses found.
-def command_timing(name, *command, ok:)
+# Exit status 1 is also an uncaught exception for super-slim, so its lint is checked once more below, through JSON.
+def command_timing(name, *command, ok:, env: {}, hint: nil)
   run = lambda do
-    system(*command, out: File::NULL, err: File::NULL)
-    abort "#{name}: #{$?}, not #{ok.join(" or ")}: run #{command.join(" ")} to see why" unless ok.include?($?.exitstatus)
+    system(env, *command, out: File::NULL, err: File::NULL)
+    next if ok.include?($?.exitstatus)
+    abort ["#{name}: #{$?}, not #{ok.join(" or ")}: run #{Shellwords.join(command)} to see why", hint].compact.join(", or ")
   end
   run.call
   cpu_before = Process.times
@@ -189,18 +205,26 @@ end
 
 if File.directory?(PUBLIC_CORPUS_DIRECTORY)
   super_slim = [RbConfig.ruby, "--yjit", File.expand_path("../exe/super-slim", __dir__)]
+  # A full lint run prints one JSON array; a crash or a dead worker prints none, though it exits 1 like offenses do.
+  lint_output = IO.popen([*super_slim, "lint", "--format", "json", PUBLIC_CORPUS_DIRECTORY], err: File::NULL, &:read)
+  begin
+    JSON.parse(lint_output).is_a?(Array) or raise JSON::ParserError
+  rescue JSON::ParserError
+    abort "super-slim lint did not finish: run #{Shellwords.join([*super_slim, "lint", PUBLIC_CORPUS_DIRECTORY])} to see why"
+  end
   # 1: offenses found, templates left to format.
   tools = [
     command_timing("super-slim lint", *super_slim, "lint", PUBLIC_CORPUS_DIRECTORY, ok: [0, 1]),
     command_timing("super-slim format --check", *super_slim, "format", "--check", PUBLIC_CORPUS_DIRECTORY, ok: [0, 1])
   ]
   if slim_lint
-    # 65: lints found.
+    # 65: lints found. With YJIT, like super-slim: its binstub would run without.
     tools << unbundled do
-      command_timing("slim-lint #{slim_lint_version}", slim_lint, "--exclude-linter", "RuboCop", PUBLIC_CORPUS_DIRECTORY, ok: [0, 65])
+      command_timing("slim-lint #{slim_lint_version}", slim_lint, "--exclude-linter", "RuboCop", PUBLIC_CORPUS_DIRECTORY,
+        ok: [0, 65], env: {"RUBY_YJIT_ENABLE" => "1"}, hint: "SKIP_SLIM_LINT=1 to leave it out")
     end
   end
-  results[:tools] = {templates: Dir[File.join(PUBLIC_CORPUS_DIRECTORY, "**/*.slim")].size, processors: Etc.nprocessors, commands: tools}
+  results[:tools] = {templates: slim_paths(PUBLIC_CORPUS_DIRECTORY).size, processors: Etc.nprocessors, commands: tools}
 end
 
 File.write(OUTPUT_PATH, "#{JSON.pretty_generate(results)}\n")

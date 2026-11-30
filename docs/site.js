@@ -103,10 +103,13 @@ function hideSection(id, hidden) {
   if (entry) entry.hidden = hidden;
 }
 
+// Whatever the run left out or a failure kept from rendering: no section stays with nothing but its note.
+function hideEmptySections() {
+  hideSection("apps", !document.getElementById("corpora").children.length);
+  hideSection("tooling", !document.getElementById("tools").children.length);
+}
+
 function renderBenchmarks(benchmarks) {
-  // First, so a run without a corpus or without corpus/cache leaves no empty section, even if a chart throws below.
-  hideSection("apps", !benchmarks.corpora?.length);
-  hideSection("tooling", !benchmarks.tools);
   fill("#bench-note", `The same page — ${benchmarks.page} — written in Slim, Haml and ERB, compiled and rendered by each engine, which all produce the same HTML. ${measuredOn(benchmarks)}`);
   const charts = document.getElementById("charts");
   for (const metric of METRICS) {
@@ -150,10 +153,13 @@ function attempt(render, notes, benchmarks) {
   }
 }
 
+const benchmarksPage = Boolean(document.getElementById("charts"));
 fetch("benchmarks.json").then((response) => response.json()).then((benchmarks) => {
   attempt(renderHome, "#tiles-note", benchmarks);
-  if (document.getElementById("charts")) attempt(renderBenchmarks, "#bench-note", benchmarks);
+  if (benchmarksPage) attempt(renderBenchmarks, "#bench-note", benchmarks);
 }, (error) => {
   console.error(error);
   fill("#bench-note, #tiles-note", "The benchmark numbers could not be loaded: see docs/benchmarks.json in the repository.");
+}).finally(() => {
+  if (benchmarksPage) hideEmptySections();
 });
