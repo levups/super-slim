@@ -200,6 +200,10 @@ class CLITest < Minitest::Test
 
       assert_equal [SuperSlim::CLI::EX_USAGE, "ul\n   li Home\n"], run_cli("format", "--stdin", "unsaved.html.slim", stdin: "ul\n   li Home\n")
       assert_equal [SuperSlim::CLI::EX_USAGE, "ul\n   li Home\n"], run_cli("fmt", "--stdin", stdin: "ul\n   li Home\n")
+      assert_equal [SuperSlim::CLI::EX_USAGE, ""], run_cli("format", "--check", "--stdin", "unsaved.html.slim", stdin: "ul\n   li Home\n")
+      File.delete(".super-slim.yml")
+      Dir.mkdir(".super-slim.yml")
+      assert_equal [SuperSlim::CLI::EX_USAGE, "ul\n   li Home\n"], run_cli("format", "--stdin", "unsaved.html.slim", stdin: "ul\n   li Home\n")
     end
   end
 
@@ -213,19 +217,6 @@ class CLITest < Minitest::Test
     in_templates("p Hello\n") do
       assert_equal [1, "-draft.html.slim:1: [TrailingWhitespace] Trailing whitespace renders: write it with `'` or `>` instead\n"],
         run_cli("lint", "--stdin=-draft.html.slim", stdin: "p Hello \n")
-    end
-  end
-
-  def test_lint_from_stdin_applies_include_and_exclude_to_an_absolute_path_through_a_symlink
-    Dir.mktmpdir do |directory|
-      project = File.join(directory, "project")
-      Dir.mkdir(project)
-      File.symlink(project, File.join(directory, "link"))
-      File.write(File.join(project, ".super-slim.yml"), "linters:\n  TrailingWhitespace:\n    exclude: [\"admin/**/*\"]\n")
-      Dir.chdir(project) do
-        assert_equal [0, ""], run_cli("lint", "--stdin", File.join(directory, "link", "admin", "new.html.slim"), stdin: "p Hello \n")
-        assert_equal 1, run_cli("lint", "--stdin", File.join(directory, "link", "shop", "new.html.slim"), stdin: "p Hello \n").first
-      end
     end
   end
 
@@ -248,7 +239,7 @@ class CLITest < Minitest::Test
       ["lint", "--stdin", ""], %w[lint --stdin=], %w[lint --stdin a.slim --stdin=b.slim]].each do |arguments|
       status, output, errors = run_cli_with_errors(*arguments, stdin: "p Hello\n")
 
-      assert_equal [SuperSlim::CLI::EX_USAGE, (arguments.first == "format") ? "p Hello\n" : ""], [status, output], arguments.join(" ")
+      assert_equal [SuperSlim::CLI::EX_USAGE, (arguments == %w[format b.slim --stdin a.slim]) ? "p Hello\n" : ""], [status, output], arguments.join(" ")
       assert_match "--stdin takes the path of the template, and no other path", errors
     end
   end

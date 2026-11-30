@@ -33,13 +33,15 @@ module SuperSlim
       @environment = environment
     end
 
-    # An editor replaces its buffer with what `format --stdin` prints: when it stops before reading the template, on
-    # a usage or configuration error, the template goes back as it came.
+    # An editor replaces its buffer with what `format --stdin` prints: whatever stops it short of writing the template,
+    # a refusal, a usage or configuration error or a crash, the template goes back as it came. Not under --check, whose
+    # stdout lists paths, nor from a terminal, where reading would wait for the end of input.
     def call(arguments)
-      status = run(arguments)
-      formats_stdin = %w[format fmt].include?(arguments.first) && arguments.any? { _1 == "--stdin" || _1.start_with?("--stdin=") }
-      $stdout.write($stdin.read) if status == EX_USAGE && formats_stdin
-      status
+      @template_written = false
+      @stdin_source = nil
+      run(arguments)
+    ensure
+      give_back_stdin if !@template_written && gives_back_stdin?(arguments)
     end
 
     private
@@ -119,7 +121,7 @@ module SuperSlim
       rescue Error => exception
         return warn(printable(exception.message)) || EX_USAGE
       end
-      offenses = stdin_path ? lint_template(linter, stdin_path) { $stdin.read } : Parallel.map(templates(paths)) { lint_template(linter, _1) }.flatten
+      offenses = stdin_path ? lint_template(linter, stdin_path, from_stdin: true) : Parallel.map(templates(paths)) { lint_template(linter, _1) }.flatten
       if output_formats == ["json"]
         rule_names = Linter::Rules.all.to_set(&:rule_name)
         puts json_report(offenses, rule_names)
@@ -132,9 +134,9 @@ module SuperSlim
     end
 
     # One template that breaks SuperSlim, a bug or a stack too deep, must not hide the offenses of the others.
-    # The block reads a template that is not at its path, from stdin.
-    def lint_template(linter, path)
-      linter.call(path, block_given? ? yield : File.read(path))
+    # A template from stdin is not at its path.
+    def lint_template(linter, path, from_stdin: false)
+      linter.call(path, from_stdin ? $stdin.read : File.read(path))
     rescue StandardError, SystemStackError => exception
       [Linter::Offense.new(path, 0, "Error", "#{exception.class}: #{exception.message.lines.first&.strip}")]
     end
@@ -209,20 +211,31 @@ module SuperSlim
       (outcomes.any? { |outcome,| outcome == :refused || (outcome == :reformatted && check) }) ? 1 : 0
     end
 
-    # An editor replaces its buffer with stdout: a template the formatter refuses comes back unchanged. With --check,
-    # stdout is the path of a template that would change, as for files.
+    # A template the formatter refuses goes back unchanged, from call. With --check, stdout is the path of a template
+    # that would change, as for files.
     def format_stdin(formatter, path, check)
       begin
-        source = $stdin.read
-        formatted = formatter.call(source)
+        @stdin_source = $stdin.read
+        formatted = formatter.call(@stdin_source)
       rescue StandardError, SystemStackError => exception
-        $stdout.write(source) if source && !check
         return warn(printable(text_path(refusal(path, exception)))) || 1
       end
-      return (formatted == source) ? 0 : puts(printable(text_path(path))) || 1 if check
+      return (formatted == @stdin_source) ? 0 : puts(printable(text_path(path))) || 1 if check
 
+      @template_written = true
       $stdout.write(formatted)
       0
+    end
+
+    def gives_back_stdin?(arguments)
+      %w[format fmt].include?(arguments.first) && !arguments.include?("--check") && !arguments.intersect?(HELP_OPTIONS) &&
+        arguments.any? { _1 == "--stdin" || _1.start_with?("--stdin=") } && !$stdin.tty?
+    end
+
+    def give_back_stdin
+      $stdout.write(@stdin_source || $stdin.read)
+    rescue SystemCallError, IOError
+      nil
     end
 
     def refusal(path, exception)
