@@ -308,15 +308,21 @@ class CLITest < Minitest::Test
     end
   end
 
+  # DetailsSummary's message is not ASCII: it meets the path in every output.
   def test_paths_that_are_not_utf8_or_read_under_the_c_locale
     in_templates("p Hello\n") do
-      File.write("caf\xE9.slim".b, "p Hello \n")
-      File.write("café.slim", "p Hello \n")
-      output, status = Open3.capture2e({"LC_ALL" => "C", "LANG" => "C"}, RbConfig.ruby, "-I", File.expand_path("../lib", __dir__),
-        File.expand_path("../exe/super-slim", __dir__), "lint", "--format", "text", "caf\xE9.slim".b, "café.slim")
+      FileUtils.mkdir_p("é")
+      File.write("é/caf\xE9.slim".b, "details\n  p Hi\n")
+      File.write("é/café.slim", "details\n  p Hi\n")
+      [{"LC_ALL" => "C", "LANG" => "C"}, {"LC_ALL" => "C.UTF-8"}].each do |locale|
+        %w[text json github].each do |output_format|
+          output, status = Open3.capture2e(locale, RbConfig.ruby, "-I", File.expand_path("../lib", __dir__),
+            File.expand_path("../exe/super-slim", __dir__), "lint", "--format", output_format, "é")
 
-      assert_equal 1, status.exitstatus, output
-      assert_equal ["caf\uFFFD.slim", "café.slim"].sort, output.force_encoding(Encoding::UTF_8).lines.map { _1[/\A[^:]+/] }.first(2).sort
+          assert_equal 1, status.exitstatus, "#{locale} #{output_format}: #{output}"
+          assert_equal 2, output.force_encoding(Encoding::UTF_8).scrub.scan("Give `details`").size, "#{locale} #{output_format}: #{output}"
+        end
+      end
       assert_equal 1, run_cli("lint", ".").first
     end
   end
@@ -334,6 +340,19 @@ class CLITest < Minitest::Test
       assert_equal [1, "", "locked: Permission denied\n"], run_cli_with_errors("format", "--check", "locked")
     ensure
       Dir.define_singleton_method(:children, children)
+    end
+  end
+
+  def test_an_entry_that_cannot_be_read_while_walking_is_reported
+    in_templates("p Hello\n") do
+      File.write("gone.slim", "p Hello\n")
+      lstat = File.method(:lstat)
+      File.define_singleton_method(:lstat) { |path| path.end_with?("gone.slim") ? raise(Errno::ENOENT, path) : lstat.call(path) }
+      status, _, errors = run_cli_with_errors("lint", ".")
+
+      assert_equal [1, "./gone.slim: No such file or directory\n"], [status, errors]
+    ensure
+      File.define_singleton_method(:lstat, lstat)
     end
   end
 
@@ -359,6 +378,8 @@ class CLITest < Minitest::Test
     in_templates("p Hello\n") do
       File.binwrite(".super-slim.yml", "\xFF\xFEl\x00i\x00".b)
       assert_equal [SuperSlim::CLI::EX_USAGE, "", ".super-slim.yml: not UTF-8 text\n"], run_cli_with_errors("lint", ".")
+
+      assert_equal [SuperSlim::CLI::EX_USAGE, "", "missing.yml: no such file\n"], run_cli_with_errors("lint", "--config", "missing.yml", ".")
 
       File.delete(".super-slim.yml")
       File.symlink("missing.yml", ".super-slim.yml")

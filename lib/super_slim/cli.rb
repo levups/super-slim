@@ -44,12 +44,15 @@ module SuperSlim
     def call(arguments)
       @template_written = false
       @stdin_source = nil
+      @stdin_read = false
+      @interrupted = false
+      @unreadable = []
       run(arguments)
     rescue Interrupt
       @interrupted = true
       130
     ensure
-      finish_stdin(arguments) unless @interrupted
+      finish_stdin(arguments)
     end
 
     private
@@ -60,11 +63,11 @@ module SuperSlim
         # On stdout, an editor would take the usage for the template.
         return stdin?(arguments) ? warn(USAGE) || 0 : puts(USAGE) || 0
       end
-      return puts(VERSION) || 0 if %w[version --version].include?(arguments.first) && arguments.size == 1 && paths.empty?
+      return puts(VERSION) || 0 if %w[version --version].include?(arguments.first)
 
       command, *arguments = arguments
-      arguments = arguments.map { valid_or_bytes(_1) }
-      paths = paths.map { valid_or_bytes(_1) }
+      arguments = arguments.map { utf8(_1) }
+      paths = paths.map { utf8(_1) }
       if command == "lint"
         output_format, arguments = extract_output_format(arguments)
         return warn("--format takes one of #{OUTPUT_FORMATS.join(", ")}", USAGE) || EX_USAGE if output_format == false
@@ -106,10 +109,10 @@ module SuperSlim
       [arguments[0...index], arguments[(index + 1)..]]
     end
 
-    # An argument or a file name that is not valid UTF-8 stays as bytes: they still name the file, and nothing reads
-    # them as text but printable, which scrubs them.
-    def valid_or_bytes(text)
-      text.valid_encoding? ? text : text.b
+    # Arguments and file names as UTF-8, whatever the locale, their bytes kept even when invalid: they still name the
+    # file, regexps read them as bytes, and printable scrubs them for display.
+    def utf8(text)
+      (text.encoding == Encoding::UTF_8) ? text : text.dup.force_encoding(Encoding::UTF_8)
     end
 
     def stdin?(arguments)
@@ -222,7 +225,7 @@ module SuperSlim
     # A line that starts with `::`, whatever GitHub counts as spaces before it, is a workflow command:
     # `::stop-commands::` would swallow the annotations. A path that starts with anything unusual gets `./`.
     def text_path(path)
-      path.match?(%r{\A[A-Za-z0-9_./-]}) ? path : "./#{path}"
+      path.b.match?(%r{\A[A-Za-z0-9_./-]}n) ? path : "./#{path}"
     end
 
     # On stderr, so that stdout stays one line per offense (and annotation) for the tools that read it.
@@ -261,10 +264,10 @@ module SuperSlim
         absolute_path = File.join(physical_path(File.dirname(path)), File.basename(path))
         return absolute_path.delete_prefix(root) if absolute_path.start_with?(root)
 
-        # A templates directory symlinked out of the workspace is still in it as written.
-        root = File.join(File.absolute_path(workspace), "")
+        # A templates directory symlinked out of the workspace is still in it as written, from the working directory,
+        # which is physical.
         absolute_path = File.absolute_path(path)
-        return absolute_path.delete_prefix(root) if absolute_path.start_with?(root)
+        [root, File.join(File.absolute_path(workspace), "")].each { return absolute_path.delete_prefix(_1) if absolute_path.start_with?(_1) }
       end
       path.delete_prefix("./")
     end
@@ -311,12 +314,15 @@ module SuperSlim
     end
 
     # The template back to the editor when format did not write it, the rest of stdin read when lint did not.
+    # After an interrupt, nothing more is read: only a template already read goes back.
     def finish_stdin(arguments)
       arguments, _paths = split_paths(arguments)
       return unless stdin?(arguments) && !$stdin.tty?
 
       if %w[format fmt].include?(arguments.first) && !arguments.include?("--check")
-        $stdout.write(@stdin_source || $stdin.read) unless @template_written
+        $stdout.write(@stdin_source || (@interrupted ? "" : $stdin.read)) unless @template_written
+      elsif @interrupted
+        nil
       elsif !@stdin_read && @stdin_source.nil?
         $stdin.read
       end
@@ -351,11 +357,17 @@ module SuperSlim
           next
         end
         names.each do |name|
-          name = valid_or_bytes(name)
+          name = utf8(name)
           next if name.start_with?(".")
 
           path = File.join(directory, name)
-          stat = File.lstat(path)
+          begin
+            stat = File.lstat(path)
+          rescue SystemCallError => exception
+            # A directory that can be listed but not entered, or a file deleted meanwhile.
+            @unreadable << "#{path}: #{exception.message.sub(/ (?:@|-) .*\z/m, "")}"
+            next
+          end
           if stat.directory?
             directories << path unless "#{name}/".b.match?(SKIPPED_DIRECTORIES)
           elsif stat.file? && name.end_with?(".slim")

@@ -84,7 +84,7 @@ module SuperSlim
       end
 
       def xml?
-        path.to_s.match?(/\.(xml|rss|atom)\.slim\z/)
+        path.to_s.b.match?(/\.(xml|rss|atom)\.slim\z/n)
       end
 
       def line_of(node)
@@ -144,6 +144,7 @@ module SuperSlim
 
       name = File.absolute_path?(path) ? relative_to_current_directory(path) : path
       # A FIFO would never end, and a directory or a broken symlink would fail with a message about something else.
+      raise Error, "#{name}: no such file" unless File.exist?(path) || File.symlink?(path)
       raise Error, "#{name}: not a file" unless File.file?(path)
 
       text = File.binread(path).force_encoding(Encoding::UTF_8).delete_prefix("\uFEFF")
@@ -190,7 +191,7 @@ module SuperSlim
         raise Error, "`#{rule_name}: #{key}` must be a list of globs" unless globs.all?(String)
       end
       rule_class = Rules.all.find { _1.rule_name == rule_name }
-      raise Error, "`#{rule_name}` is not a rule of super-slim lint" unless rule_class
+      raise Error, "`#{rule_name.nil? ? "~" : rule_name}` is not a rule of super-slim lint" unless rule_class
 
       preset_option = (PRESETS.any? { |_preset, options_by_rule| options_by_rule.key?(rule_name) }) ? ["preset"] : []
       check_names(options.keys, rule_class::DEFAULTS.keys.map(&:to_s) + GLOB_OPTIONS + preset_option, "an option of #{rule_name}")
@@ -205,7 +206,7 @@ module SuperSlim
 
         raise Error, "`#{rule_name}: #{key}` must map names to names"
       end
-      return unless options.key?("preset")
+      return if options["preset"].nil?
 
       presets = PRESETS.filter_map { |preset, options_by_rule| preset if options_by_rule.key?(rule_name) }
       raise Error, "#{rule_name}: unknown preset `#{options["preset"]}`, use one of: #{presets.join(", ")}" unless presets.include?(options["preset"])
