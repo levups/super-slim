@@ -705,6 +705,9 @@ module SuperSlim
         QUERY_METHODS = %i[where find_by find_by! pluck pick exists? find_each find_in_batches in_batches].to_set.freeze
         # Called on a constant, these read a model's table: `Tag.order(:name)`.
         MODEL_METHODS = %i[all order find first last count limit includes joins sum minimum maximum].to_set.freeze
+        # A SCREAMING_CASE constant holds a value, not a model: `Post::STATES.first`. Three capitals or fewer
+        # (`FAQ`, `SKU`) still name a model.
+        VALUE_CONSTANT = /(?:\A|::)\s*(?:\p{Lu}[\p{Lu}\d]*_[\p{Lu}\d_]*|\p{Lu}[\p{Lu}\d]{3,})\z/
 
         def offenses(document, _source)
           calls_by_lineno = Hash.new { |hash, lineno| hash[lineno] = [] }
@@ -728,11 +731,15 @@ module SuperSlim
         def query(node)
           return unless node.receiver
 
-          if node.receiver.is_a?(Prism::ConstantReadNode) || node.receiver.is_a?(Prism::ConstantPathNode)
+          if model?(node.receiver)
             "#{node.receiver.slice}.#{node.name}" if MODEL_METHODS.include?(node.name) || QUERY_METHODS.include?(node.name)
           elsif QUERY_METHODS.include?(node.name)
             node.name.to_s
           end
+        end
+
+        def model?(receiver)
+          (receiver.is_a?(Prism::ConstantReadNode) || receiver.is_a?(Prism::ConstantPathNode)) && !VALUE_CONSTANT.match?(receiver.slice)
         end
       end
 

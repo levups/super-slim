@@ -116,7 +116,9 @@ WHY_BY_RULE = {
     "if any of it comes from a user, it is a cross-site scripting hole.",
   "DatabaseQueries" => "A query written in a template runs while the page renders, out of sight of the controller, " \
     "and is easily repeated for each item of a list. Calls are matched by name, so a few may run on arrays: " \
-    "turn the rule on with `include:`, or silence a line with the disable comment.",
+    "turn the rule on with `include:`, or silence a line with the disable comment. " \
+    "A constant in capitals (`Post::STATES.first`) is not taken for a model, though `where`, `pluck` and the like " \
+    "are still flagged on it.",
   "SlimSyntax" => "SuperSlim reads these lines, Slim does not. Brakeman parses templates with Slim: " \
     "it reports such a template as an error and checks none of its Ruby.",
   "EmbeddedEngines" => "Inline JavaScript and CSS are sent again with every page, cached nowhere, " \
