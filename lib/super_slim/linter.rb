@@ -15,10 +15,20 @@ module SuperSlim
       end
     end
 
+    # A form helper that takes a block renders the `form` around it.
+    FORM_HELPER = /\A\s*(?:form_with|form_for|form_tag|simple_form_for|button_to)\b/
+    # The elements before which the HTML parser closes an open `p`, and those that end a paragraph's reach (its button
+    # scope): a `div` inside a `button` stays inside.
+    PARAGRAPH_CLOSERS = %w[address article aside blockquote center dd details dialog dir div dl dt fieldset figcaption
+      figure footer form h1 h2 h3 h4 h5 h6 header hgroup hr li listing main menu nav ol p plaintext pre section summary
+      table ul xmp].freeze
+    PARAGRAPH_BOUNDARIES = %w[button table td th caption object template svg math marquee applet].freeze
+
     # What the rules ask of a node's ancestors, worked out as the tree is walked: a list of them, copied at each
     # level, made linting quadratic in the depth of the tree.
-    Ancestors = Data.define(:last, :control, :located, :inside_svg, :inside_link, :inside_comment, :inside_script) do
-      def self.root = new(nil, nil, nil, false, false, false, false)
+    Ancestors = Data.define(:last, :control, :located, :inside_svg, :inside_link, :inside_comment, :inside_script,
+      :inside_form, :inside_paragraph) do
+      def self.root = new(nil, nil, nil, false, false, false, false, false, false)
 
       def under(node, line_by_node)
         tag_name = node.name if node.is_a?(AST::Tag)
@@ -29,7 +39,10 @@ module SuperSlim
           inside_svg: inside_svg || tag_name == "svg",
           inside_link: inside_link || tag_name == "a",
           inside_comment: inside_comment || node.is_a?(AST::Comment),
-          inside_script: inside_script || tag_name == "script" || (node.is_a?(AST::Embedded) && node.engine == "javascript")
+          inside_script: inside_script || tag_name == "script" || (node.is_a?(AST::Embedded) && node.engine == "javascript"),
+          inside_form: inside_form || tag_name == "form" || (node.is_a?(AST::Output) && node.code.match?(FORM_HELPER)),
+          inside_paragraph: (tag_name == "p") ||
+            (inside_paragraph && !PARAGRAPH_BOUNDARIES.include?(tag_name) && !PARAGRAPH_CLOSERS.include?(tag_name))
         )
       end
     end

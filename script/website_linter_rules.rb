@@ -71,6 +71,11 @@ EXAMPLE_BY_RULE = {
     "button data-action=\"share#open\" data-share-title-param=post.title type=\"button\" Share\n"),
   "UnsafeScriptInterpolation" => Example.new("script nonce=content_security_policy_nonce\n  | share(\"\#{post.title}\")\n",
     "div data-controller=\"share\" data-share-title-value=post.title\n"),
+  "DuplicateAttribute" => Example.new("a href=\"/posts\" href=posts_path Posts\n", "a href=posts_path Posts\n"),
+  "NestedForms" => Example.new("form action=\"/posts\" method=\"post\"\n  = button_to \"Delete\", post_path(post), method: :delete\n",
+    "form action=\"/posts\" method=\"post\"\n  button type=\"submit\" Save\n= button_to \"Delete\", post_path(post), method: :delete\n"),
+  "BlockInParagraph" => Example.new("p\n  | Plans include:\n  ul\n    li Backups\n", "div\n  p Plans include:\n  ul\n    li Backups\n"),
+  "DetailsSummary" => Example.new("details\n  p Backups run every night.\n", "details\n  summary Backups\n  p Backups run every night.\n"),
   "ScriptNonce" => Example.new("script src=\"/analytics.js\"\n", "script src=\"/analytics.js\" nonce=content_security_policy_nonce\n")
 }.freeze
 
@@ -86,7 +91,7 @@ RULES_BY_GROUP = {
   "Rails conventions" => %w[InstanceVariables StrictLocals UnusedLocals],
   "JavaScript, from Herb and erb_lint" => %w[UnsafeJavaScriptAttribute UnsafeScriptInterpolation ScriptNonce],
   "HTML and accessibility, from Herb and jsx-a11y" =>
-    %w[DuplicateId ImageAlt IframeTitle AnchorHref NestedLinks PositiveTabindex BooleanAttributeValue AriaBooleanValue AriaRole AriaAttribute ButtonType]
+    %w[DuplicateId DuplicateAttribute ImageAlt IframeTitle AnchorHref NestedLinks NestedForms BlockInParagraph DetailsSummary PositiveTabindex BooleanAttributeValue AriaBooleanValue AriaRole AriaAttribute ButtonType]
 }.freeze
 
 # Why the rule exists, in one or two sentences: the message says what to do, this says what goes wrong otherwise.
@@ -159,6 +164,15 @@ WHY_BY_RULE = {
   "AriaAttribute" => "Assistive technologies ignore an `aria-*` attribute they do not know, so a typo does nothing.",
   "ButtonType" => "A `button` without `type` submits its form: saying `button` or `submit` avoids a submission " \
     "nobody meant.",
+  "DuplicateAttribute" => "Slim refuses to compile a tag that names an attribute twice, `class` aside: " \
+    "the template fails when it renders, not when it is written.",
+  "NestedForms" => "HTML forbids a form inside a form: browsers drop the inner one, so its fields and buttons " \
+    "submit the outer form. `button_to` renders a form of its own.",
+  "BlockInParagraph" => "A paragraph holds only phrasing content: browsers close the `p` before a `div`, a list or a " \
+    "heading, and turn its closing tag into an empty paragraph. The page is not built as written, and CSS aimed at " \
+    "`p` misses what follows.",
+  "DetailsSummary" => "A `summary` is what users click to open a `details`: without one, browsers show a generic, " \
+    "untranslated “Details”.",
   "UnsafeJavaScriptAttribute" => "The browser decodes an attribute's entities before it runs it as JavaScript: " \
     "HTML escaping turns a quote into `&#39;`, which comes back as a quote and ends the string, so a value can run as code. " \
     "`to_json` writes a value JavaScript reads back as data; a Stimulus param or value keeps the Ruby out of JavaScript altogether.",
@@ -212,6 +226,10 @@ SUMMARY_BY_RULE = {
   "AriaRole" => "Roles that exist",
   "AriaAttribute" => "`aria-*` attributes that exist",
   "ButtonType" => "Buttons have `type`",
+  "DuplicateAttribute" => "Each attribute once per tag",
+  "NestedForms" => "No form inside a form",
+  "BlockInParagraph" => "No block element inside a `p`",
+  "DetailsSummary" => "`details` start with a `summary`",
   "UnsafeJavaScriptAttribute" => "Ruby in `on*` attributes and `javascript:` URLs goes through `to_json`",
   "UnsafeScriptInterpolation" => "Ruby in scripts goes through `to_json`",
   "ScriptNonce" => "Scripts carry the Content Security Policy nonce"

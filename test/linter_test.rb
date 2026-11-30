@@ -129,6 +129,58 @@ class LinterTest < Minitest::Test
       "10: A Content Security Policy with nonces blocks this script: pass `nonce: true` to `javascript_include_tag`"], messages
   end
 
+  def test_duplicate_attribute_flags_what_slim_refuses_to_compile
+    source = %(a href="/a" href=path Go\n#menu id="nav"\np.a class="b" class=c Hi\n)
+    messages = SuperSlim::Linter.new.call("show.html.slim", source).select { _1.rule == "DuplicateAttribute" }.map { "#{_1.lineno}: #{_1.message}" }
+    assert_equal ["1: `href` is given twice: Slim fails with “Multiple href attributes specified”",
+      "2: `id` is given twice: Slim fails with “Multiple id attributes specified”"], messages
+  end
+
+  def test_nested_forms_flags_forms_and_form_helpers_inside_a_form
+    source = <<~SLIM
+      form action="/a"
+        form action="/b"
+        = button_to "Delete", path
+      = form_with model: post do |f|
+        .actions
+          = button_to("Archive", archive_path)
+      = button_to "Delete", path
+      form action="/c"
+    SLIM
+    messages = SuperSlim::Linter.new.call("show.html.slim", source).select { _1.rule == "NestedForms" }.map { "#{_1.lineno}: #{_1.message}" }
+    assert_equal ["2: A form inside a form: browsers drop the inner `form`, and its fields submit with the outer one",
+      "3: `button_to` renders a form, inside another form: browsers drop it, and its button submits the outer one",
+      "6: `button_to` renders a form, inside another form: browsers drop it, and its button submits the outer one"], messages
+  end
+
+  def test_block_in_paragraph_flags_what_closes_the_paragraph_once
+    source = <<~SLIM
+      p
+        | Intro
+        ul
+          li One
+        div
+      p
+        button type="button"
+          div Inside the button
+        a href="/" = icon
+        p Nested
+      p
+        span
+          section Deep
+    SLIM
+    lines = SuperSlim::Linter.new.call("show.html.slim", source).select { _1.rule == "BlockInParagraph" }.map(&:lineno)
+    assert_equal [3, 5, 10, 13], lines
+    assert_equal "Browsers close the `p` before this `ul`, and leave the rest outside it: make the paragraph a `div`",
+      SuperSlim::Linter.new.call("show.html.slim", source).find { _1.rule == "BlockInParagraph" }.message
+  end
+
+  def test_details_summary
+    source = %(details\n  p Text\ndetails\n  / Notes\n  summary Notes\ndetails\n  = render "summary"\ndetails open=true\n)
+    lines = SuperSlim::Linter.new.call("show.html.slim", source).select { _1.rule == "DetailsSummary" }.map(&:lineno)
+    assert_equal [1, 8], lines
+  end
+
   def test_string_output_inline_after_a_tag
     linter = SuperSlim::Linter.new
     messages = linter.call("show.html.slim", %(span.note = "(estimate)"\nspan = "Hello"\np\n  = "(alone)"\n)).map(&:message)

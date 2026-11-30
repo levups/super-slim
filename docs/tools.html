@@ -68,7 +68,7 @@ super-slim format <span class="nt">--check</span> <span class="o">[</span>PATH‚Ä
     <div class="prose">
 <pre><code class="language-console"><span class="gp">$</span><span class="w"> </span>super-slim lint <span class="o">[</span>PATH‚Ä¶]
 <span class="go">app/views/posts/_card.html.slim:3: [ImageAlt] Describe the image with `alt`, or mark it decorative with `alt=""`</span></code></pre>
-      <p><span id="rule-count">44</span> rules taken from slim-lint, haml-lint, erb_lint, RuboCop, Herb and eslint-plugin-jsx-a11y: layout, template hygiene, Ruby in templates, conditionals, Rails conventions, HTML and accessibility. It exits 1 when it reports an offense.</p>
+      <p><span id="rule-count">48</span> rules taken from slim-lint, haml-lint, erb_lint, RuboCop, Herb and eslint-plugin-jsx-a11y: layout, template hygiene, Ruby in templates, conditionals, Rails conventions, HTML and accessibility. It exits 1 when it reports an offense.</p>
     </div>
   </section>
 
@@ -186,10 +186,14 @@ super-slim format <span class="nt">--check</span> <span class="o">[</span>PATH‚Ä
 <tr><td><a href="#ScriptNonce">ScriptNonce</a></td><td>Scripts carry the Content Security Policy nonce</td><td class="off">off</td><td></td></tr>
 <tr class="rule-index-group"><th colspan="4" scope="rowgroup">HTML and accessibility, from Herb and jsx-a11y</th></tr>
 <tr><td><a href="#DuplicateId">DuplicateId</a></td><td>Each <code>id</code> once per template</td><td class="on">on</td><td></td></tr>
+<tr><td><a href="#DuplicateAttribute">DuplicateAttribute</a></td><td>Each attribute once per tag</td><td class="on">on</td><td></td></tr>
 <tr><td><a href="#ImageAlt">ImageAlt</a></td><td>Images have <code>alt</code></td><td class="on">on</td><td></td></tr>
 <tr><td><a href="#IframeTitle">IframeTitle</a></td><td>Frames have <code>title</code></td><td class="on">on</td><td></td></tr>
 <tr><td><a href="#AnchorHref">AnchorHref</a></td><td>Links have <code>href</code>, and it goes somewhere</td><td class="on">on</td><td></td></tr>
 <tr><td><a href="#NestedLinks">NestedLinks</a></td><td>No link inside a link</td><td class="on">on</td><td></td></tr>
+<tr><td><a href="#NestedForms">NestedForms</a></td><td>No form inside a form</td><td class="on">on</td><td></td></tr>
+<tr><td><a href="#BlockInParagraph">BlockInParagraph</a></td><td>No block element inside a <code>p</code></td><td class="on">on</td><td></td></tr>
+<tr><td><a href="#DetailsSummary">DetailsSummary</a></td><td><code>details</code> start with a <code>summary</code></td><td class="on">on</td><td></td></tr>
 <tr><td><a href="#PositiveTabindex">PositiveTabindex</a></td><td>No positive <code>tabindex</code></td><td class="on">on</td><td></td></tr>
 <tr><td><a href="#BooleanAttributeValue">BooleanAttributeValue</a></td><td>Boolean attributes take <code>true</code> or <code>false</code></td><td class="on">on</td><td></td></tr>
 <tr><td><a href="#AriaBooleanValue">AriaBooleanValue</a></td><td>ARIA states are strings</td><td class="on">on</td><td></td></tr>
@@ -676,6 +680,18 @@ super-slim format <span class="nt">--check</span> <span class="o">[</span>PATH‚Ä
   </div>
   <table class="rule-settings"><thead><tr><th scope="col">Setting</th><th scope="col">Default</th><th scope="col">Meaning</th></tr></thead><tbody><tr><td><code>enabled</code></td><td><code>true</code></td><td><code>true</code> runs the rule, <code>false</code> turns it off</td></tr></tbody></table>
 </article>
+<article class="rule" id="DuplicateAttribute">
+  <h4><a href="#DuplicateAttribute">DuplicateAttribute</a></h4>
+  <p class="rule-badges"><span class="badge on">On by default</span></p>
+  <p class="rule-why">Slim refuses to compile a tag that names an attribute twice, <code>class</code> aside: the template fails when it renders, not when it is written.</p>
+  <div class="rule-examples">
+    <div><p class="example-label">Flagged</p><pre><code class="language-slim"><span class="nt">a</span><span class="w"> </span><span class="na">href</span><span class="p">=</span><span class="s">"/posts"</span><span class="w"> </span><span class="na">href</span><span class="p">=</span><span class="n">posts_path</span><span class="w"> </span>Posts
+</code></pre><p class="rule-output"><code>href</code> is given twice: Slim fails with ‚ÄúMultiple href attributes specified‚Äù</p></div>
+    <div><p class="example-label">Clean</p><pre><code class="language-slim"><span class="nt">a</span><span class="w"> </span><span class="na">href</span><span class="p">=</span><span class="n">posts_path</span><span class="w"> </span>Posts
+</code></pre></div>
+  </div>
+  <table class="rule-settings"><thead><tr><th scope="col">Setting</th><th scope="col">Default</th><th scope="col">Meaning</th></tr></thead><tbody><tr><td><code>enabled</code></td><td><code>true</code></td><td><code>true</code> runs the rule, <code>false</code> turns it off</td></tr></tbody></table>
+</article>
 <article class="rule" id="ImageAlt">
   <h4><a href="#ImageAlt">ImageAlt</a></h4>
   <p class="rule-badges"><span class="badge on">On by default</span></p>
@@ -722,6 +738,54 @@ super-slim format <span class="nt">--check</span> <span class="o">[</span>PATH‚Ä
 </code></pre><p class="rule-output">Links cannot contain links</p></div>
     <div><p class="example-label">Clean</p><pre><code class="language-slim"><span class="nt">a</span><span class="w"> </span><span class="na">href</span><span class="p">=</span><span class="s">"/a"</span><span class="w"> </span>A
 <span class="nt">a</span><span class="w"> </span><span class="na">href</span><span class="p">=</span><span class="s">"/b"</span><span class="w"> </span>B
+</code></pre></div>
+  </div>
+  <table class="rule-settings"><thead><tr><th scope="col">Setting</th><th scope="col">Default</th><th scope="col">Meaning</th></tr></thead><tbody><tr><td><code>enabled</code></td><td><code>true</code></td><td><code>true</code> runs the rule, <code>false</code> turns it off</td></tr></tbody></table>
+</article>
+<article class="rule" id="NestedForms">
+  <h4><a href="#NestedForms">NestedForms</a></h4>
+  <p class="rule-badges"><span class="badge on">On by default</span></p>
+  <p class="rule-why">HTML forbids a form inside a form: browsers drop the inner one, so its fields and buttons submit the outer form. <code>button_to</code> renders a form of its own.</p>
+  <div class="rule-examples">
+    <div><p class="example-label">Flagged</p><pre><code class="language-slim"><span class="nt">form</span><span class="w"> </span><span class="na">action</span><span class="p">=</span><span class="s">"/posts"</span><span class="w"> </span><span class="na">method</span><span class="p">=</span><span class="s">"post"</span>
+  <span class="p">=</span> <span class="n">button_to</span> <span class="s2">"Delete"</span><span class="p">,</span> <span class="n">post_path</span><span class="p">(</span><span class="n">post</span><span class="p">),</span> <span class="ss">method: :delete</span>
+</code></pre><p class="rule-output"><code>button_to</code> renders a form, inside another form: browsers drop it, and its button submits the outer one</p></div>
+    <div><p class="example-label">Clean</p><pre><code class="language-slim"><span class="nt">form</span><span class="w"> </span><span class="na">action</span><span class="p">=</span><span class="s">"/posts"</span><span class="w"> </span><span class="na">method</span><span class="p">=</span><span class="s">"post"</span>
+  <span class="nt">button</span><span class="w"> </span><span class="na">type</span><span class="p">=</span><span class="s">"submit"</span><span class="w"> </span><span class="na">Save</span><span class="w">
+</span><span class="p">=</span><span class="w"> </span><span class="n">button_to</span><span class="w"> </span>"Delete",<span class="w"> </span>post_path(post),<span class="w"> </span>method:<span class="w"> </span>:delete
+</code></pre></div>
+  </div>
+  <table class="rule-settings"><thead><tr><th scope="col">Setting</th><th scope="col">Default</th><th scope="col">Meaning</th></tr></thead><tbody><tr><td><code>enabled</code></td><td><code>true</code></td><td><code>true</code> runs the rule, <code>false</code> turns it off</td></tr></tbody></table>
+</article>
+<article class="rule" id="BlockInParagraph">
+  <h4><a href="#BlockInParagraph">BlockInParagraph</a></h4>
+  <p class="rule-badges"><span class="badge on">On by default</span></p>
+  <p class="rule-why">A paragraph holds only phrasing content: browsers close the <code>p</code> before a <code>div</code>, a list or a heading, and turn its closing tag into an empty paragraph. The page is not built as written, and CSS aimed at <code>p</code> misses what follows.</p>
+  <div class="rule-examples">
+    <div><p class="example-label">Flagged</p><pre><code class="language-slim"><span class="nt">p</span>
+  <span class="p">|</span> Plans include:
+  <span class="nt">ul</span>
+    <span class="nt">li</span><span class="w"> </span>Backups
+</code></pre><p class="rule-output">Browsers close the <code>p</code> before this <code>ul</code>, and leave the rest outside it: make the paragraph a <code>div</code></p></div>
+    <div><p class="example-label">Clean</p><pre><code class="language-slim"><span class="nt">div</span>
+  <span class="nt">p</span><span class="w"> </span>Plans<span class="w"> </span>include:
+  <span class="nt">ul</span>
+    <span class="nt">li</span><span class="w"> </span>Backups
+</code></pre></div>
+  </div>
+  <table class="rule-settings"><thead><tr><th scope="col">Setting</th><th scope="col">Default</th><th scope="col">Meaning</th></tr></thead><tbody><tr><td><code>enabled</code></td><td><code>true</code></td><td><code>true</code> runs the rule, <code>false</code> turns it off</td></tr></tbody></table>
+</article>
+<article class="rule" id="DetailsSummary">
+  <h4><a href="#DetailsSummary">DetailsSummary</a></h4>
+  <p class="rule-badges"><span class="badge on">On by default</span></p>
+  <p class="rule-why">A <code>summary</code> is what users click to open a <code>details</code>: without one, browsers show a generic, untranslated ‚ÄúDetails‚Äù.</p>
+  <div class="rule-examples">
+    <div><p class="example-label">Flagged</p><pre><code class="language-slim"><span class="nt">details</span>
+  <span class="nt">p</span><span class="w"> </span>Backups<span class="w"> </span>run<span class="w"> </span>every<span class="w"> </span>night<span class="nc">.</span>
+</code></pre><p class="rule-output">Start <code>details</code> with a <code>summary</code>: browsers label it ‚ÄúDetails‚Äù without one</p></div>
+    <div><p class="example-label">Clean</p><pre><code class="language-slim"><span class="nt">details</span>
+  <span class="nt">summary</span><span class="w"> </span>Backups
+  <span class="nt">p</span><span class="w"> </span>Backups<span class="w"> </span>run<span class="w"> </span>every<span class="w"> </span>night<span class="nc">.</span>
 </code></pre></div>
   </div>
   <table class="rule-settings"><thead><tr><th scope="col">Setting</th><th scope="col">Default</th><th scope="col">Meaning</th></tr></thead><tbody><tr><td><code>enabled</code></td><td><code>true</code></td><td><code>true</code> runs the rule, <code>false</code> turns it off</td></tr></tbody></table>
