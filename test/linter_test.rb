@@ -196,9 +196,12 @@ class LinterTest < Minitest::Test
       button aria-hidden="true" tabindex="-1" type="button" ×
       button aria-hidden="true" disabled=true type="button" ×
       input aria-hidden="true"
+      span tabindex="" aria-hidden="true"
+      a href="/" disabled=true aria-hidden="true" Home
+      input type=field_type aria-hidden="true"
     SLIM
     offenses = SuperSlim::Linter.new.call("show.html.slim", source).select { _1.rule == "AriaHiddenFocusable" }
-    assert_equal [1, 2, 3, 9], offenses.map(&:lineno)
+    assert_equal [1, 2, 3, 9, 11], offenses.map(&:lineno)
     assert_equal "`aria-hidden` hides this `button` from screen readers, not from the keyboard: remove it, or the element from the tab order", offenses.first.message
   end
 
@@ -213,20 +216,24 @@ class LinterTest < Minitest::Test
       svg role="presentation"
       svg*attributes
       svg aria-hidden=true
+      svg title="Logo"
+      svg aria-label=""
+      svg aria-hidden="TRUE" role="img"
+      svg role="NONE"
     SLIM
-    assert_equal [1], SuperSlim::Linter.new.call("show.html.slim", source).select { _1.rule == "SvgAccessibleName" }.map(&:lineno)
+    assert_equal [1, 10, 11], SuperSlim::Linter.new.call("show.html.slim", source).select { _1.rule == "SvgAccessibleName" }.map(&:lineno)
     assert_empty SuperSlim::Linter.new.call("icon.svg.slim", source).select { _1.rule == "SvgAccessibleName" }
   end
 
   def test_empty_heading
-    source = %(h2\nh3 Title\nh4 = title\nh2#total\nh2 data-modal-target="title"\nh1\n  / Nothing yet\nh5 aria-hidden="true"\n)
+    source = %(h2\nh3 Title\nh4 = title\nh2#total\nh2 data-modal-target="title"\nh1\n  / Nothing yet\nh5 aria-hidden="true"\nh2 aria-label="Totals"\n)
     offenses = SuperSlim::Linter.new.call("show.html.slim", source).select { _1.rule == "EmptyHeading" }
     assert_equal [1, 6], offenses.map(&:lineno)
     assert_equal "An empty `h2` is announced as a heading with nothing to say: give it text, or remove it", offenses.first.message
   end
 
   def test_autofocus_is_off_by_default
-    source = %(input autofocus=true\ninput autofocus="autofocus"\ninput autofocus=false\ninput(autofocus)\n)
+    source = %(input autofocus=true\ninput autofocus="autofocus"\ninput autofocus=false\ninput(autofocus)\ninput autofocus=(nil)\ndialog\n  input autofocus=true\n)
     linter = SuperSlim::Linter.new({"Autofocus" => {"enabled" => true}})
     assert_equal [1, 2, 4], linter.call("show.html.slim", source).select { _1.rule == "Autofocus" }.map(&:lineno)
     assert_empty SuperSlim::Linter.new.call("show.html.slim", source).select { _1.rule == "Autofocus" }
@@ -242,6 +249,7 @@ class LinterTest < Minitest::Test
         | ignored
       a href="/plans" aria-label="Compare plans" More
       = link_to t(".more"), post_path(post)
+      = link_to "More", post_path(post), aria: { label: "More about the post" }
     SLIM
     linter = SuperSlim::Linter.new({"GenericLinkText" => {"enabled" => true}})
     offenses = linter.call("show.html.slim", source).select { _1.rule == "GenericLinkText" }

@@ -2138,7 +2138,7 @@ svg viewBox="0 0 24 24"
   path d="M4 12h16"
 ```
 
-Name the `svg` with `aria-label` or a `title`, or hide a decorative one with `aria-hidden="true"`
+Name the `svg` with `aria-label` or a `title` inside it, or hide a decorative one with `aria-hidden="true"`
 
 Clean
 

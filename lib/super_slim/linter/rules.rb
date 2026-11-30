@@ -526,6 +526,8 @@ module SuperSlim
       # After Herb's html-no-aria-hidden-on-focusable: the keyboard still reaches what screen readers no longer announce.
       class AriaHiddenFocusable < Rule
         FOCUSABLE_TAGS = %w[button select textarea iframe summary].freeze
+        DISABLEABLE_TAGS = %w[button input select textarea].freeze
+        INTEGER = /\A\s*[-+]?\d+\s*\z/
 
         def offenses(document, _source)
           enum_for(:each_tag, document).filter_map do |tag,|
@@ -539,20 +541,24 @@ module SuperSlim
         private
 
         def focusable?(tag)
-          tabindex = literal_attributes(tag, "tabindex").first
+          # Browsers ignore a tabindex that is not a whole number.
+          tabindex = literal_attributes(tag, "tabindex").find { literal_value(_1).match?(INTEGER) }
           return literal_value(tabindex).to_i >= 0 if tabindex
 
           names = attribute_names(tag)
-          return false if names.include?("disabled")
+          return false if DISABLEABLE_TAGS.include?(tag.name) && names.include?("disabled")
+          return FOCUSABLE_TAGS.include?(tag.name) || (tag.name == "a" && names.include?("href")) unless tag.name == "input"
 
-          FOCUSABLE_TAGS.include?(tag.name) || (tag.name == "a" && names.include?("href")) ||
-            (tag.name == "input" && literal_attributes(tag, "type").none? { literal_value(_1).strip.casecmp?("hidden") })
+          # A type the template computes may be `hidden`.
+          types = tag.attributes.select { _1.respond_to?(:name) && _1.name == "type" }
+          types.all? { (type = literal_value(_1)) && !type.strip.casecmp?("hidden") }
         end
       end
 
       # After Herb's a11y-svg-has-accessible-text: an inline icon is read out as an unnamed image, or as its shapes.
       class SvgAccessibleName < Rule
-        NAMING_ATTRIBUTES = %w[aria-label aria-labelledby title].freeze
+        # An svg takes its name from ARIA or a `title` child, not from a `title` attribute.
+        NAMING_ATTRIBUTES = %w[aria-label aria-labelledby].freeze
         HIDING_ROLES = %w[presentation none].freeze
 
         def offenses(document, _source)
@@ -562,19 +568,18 @@ module SuperSlim
           enum_for(:each_tag, document, "svg").filter_map do |tag, ancestors|
             next if ancestors.inside_svg || splat?(tag) || named_or_hidden?(tag)
 
-            offense(document, document.line_of(tag), 'Name the `svg` with `aria-label` or a `title`, or hide a decorative one with `aria-hidden="true"`')
+            offense(document, document.line_of(tag), 'Name the `svg` with `aria-label` or a `title` inside it, or hide a decorative one with `aria-hidden="true"`')
           end
         end
 
         private
 
         def named_or_hidden?(tag)
-          names = attribute_names(tag)
-          names.intersect?(NAMING_ATTRIBUTES) ||
-            literal_attributes(tag, "aria-hidden").any? { literal_value(_1).strip == "true" } ||
+          tag.attributes.any? { _1.respond_to?(:name) && NAMING_ATTRIBUTES.include?(_1.name) && literal_value(_1) != "" } ||
+            literal_attributes(tag, "aria-hidden").any? { literal_value(_1).strip.casecmp?("true") } ||
             # Slim renders `aria-hidden=true` as a bare attribute, which AriaBooleanValue reports.
             tag.attributes.any? { _1.is_a?(AST::CodeAttribute) && _1.name == "aria-hidden" } ||
-            literal_attributes(tag, "role").any? { HIDING_ROLES.include?(literal_value(_1).strip) } ||
+            literal_attributes(tag, "role").any? { HIDING_ROLES.include?(literal_value(_1).strip.downcase) } ||
             (tag.content || []).any? { _1.is_a?(AST::Tag) && _1.name == "title" }
         end
       end
@@ -583,6 +588,7 @@ module SuperSlim
       # it by, is left alone.
       class EmptyHeading < Rule
         HEADING = /\Ah[1-6]\z/
+        NAMED_OR_FILLED = %w[id aria-hidden aria-label aria-labelledby title].freeze
 
         def offenses(document, _source)
           enum_for(:each_tag, document).filter_map do |tag,|
@@ -590,7 +596,7 @@ module SuperSlim
             next unless (tag.content || []).all? { _1 == AST::NEWLINE || _1.is_a?(AST::Comment) }
 
             names = attribute_names(tag)
-            next if splat?(tag) || names.include?("id") || names.include?("aria-hidden") || names.any? { _1.start_with?("data-") }
+            next if splat?(tag) || names.intersect?(NAMED_OR_FILLED) || names.any? { _1.start_with?("data-") }
 
             offense(document, document.line_of(tag), "An empty `#{tag.name}` is announced as a heading with nothing to say: give it text, or remove it")
           end
@@ -599,11 +605,14 @@ module SuperSlim
 
       class Autofocus < Rule
         DEFAULTS = {enabled: false}.freeze
+        OFF_CODE = /\A\s*\(?\s*(?:false|nil)\s*\)?\s*\z/
 
         def offenses(document, _source)
-          enum_for(:each_tag, document).filter_map do |tag,|
+          enum_for(:each_tag, document).filter_map do |tag, ancestors|
             autofocus = tag.attributes.find { _1.respond_to?(:name) && _1.name == "autofocus" } or next
-            next if autofocus.is_a?(AST::CodeAttribute) && autofocus.code.strip == "false"
+            next if autofocus.is_a?(AST::CodeAttribute) && OFF_CODE.match?(autofocus.code)
+            # HTML asks for autofocus in a dialog, where focus must land somewhere.
+            next if tag.name == "dialog" || ancestors.inside_dialog
 
             offense(document, document.line_of(tag), "`autofocus` moves keyboard and screen reader users past everything above the field: let them reach it")
           end
@@ -615,6 +624,7 @@ module SuperSlim
         DEFAULTS = {enabled: false}.freeze
         GENERIC_TEXTS = ["click", "click here", "details", "here", "learn more", "link", "more", "more info",
           "more information", "read more", "this", "this link"].freeze
+        ARIA_LABEL = /aria-label|aria:\s*\{[^}]*\blabel(?:ledby)?:/
         LINK_TO_TEXT = /\A\s*link_to[ (]\s*(["'])([^"'#\\]+)\1/
 
         def offenses(document, _source)
@@ -630,12 +640,13 @@ module SuperSlim
 
         def link_text(node)
           case node
-          when AST::Output then node.code[LINK_TO_TEXT, 2] unless node.children&.any? { _1 != AST::NEWLINE }
+          when AST::Output
+            node.code[LINK_TO_TEXT, 2] unless node.children&.any? { _1 != AST::NEWLINE } || node.code.match?(ARIA_LABEL)
           when AST::Tag
             return unless node.name == "a" && !splat?(node) && !attribute_names(node).intersect?(%w[aria-label aria-labelledby])
 
             children = (node.content || []).flat_map { _1.is_a?(AST::TextBlock) ? _1.children : [_1] }.reject { _1 == AST::NEWLINE }
-            children.map(&:text).join(" ") if children.any? && children.all?(AST::Text) && children.none? { _1.text.include?('#{') }
+            children.map { _1.text.strip }.join(" ") if children.any? && children.all?(AST::Text) && children.none? { _1.text.include?('#{') }
           end
         end
       end

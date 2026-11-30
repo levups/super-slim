@@ -75,4 +75,4 @@ html lang="en"
 9: [HardcodedText] Translate `Home` instead of writing it in the template
 10: [HardcodedText] Translate `About` instead of writing it in the template
 13: [HardcodedText] Translate `Lead paragraph` instead of writing it in the template
-19: [SvgAccessibleName] Name the `svg` with `aria-label` or a `title`, or hide a decorative one with `aria-hidden="true"`
+19: [SvgAccessibleName] Name the `svg` with `aria-label` or a `title` inside it, or hide a decorative one with `aria-hidden="true"`
