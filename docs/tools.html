@@ -68,7 +68,7 @@ super-slim format <span class="nt">--check</span> <span class="o">[</span>PATHâ€
     <div class="prose">
 <pre><code class="language-console"><span class="gp">$</span><span class="w"> </span>super-slim lint <span class="o">[</span>PATHâ€¦]
 <span class="go">app/views/posts/_card.html.slim:3: [ImageAlt] Describe the image with `alt`, or mark it decorative with `alt=""`</span></code></pre>
-      <p><span id="rule-count">53</span> rules taken from slim-lint, haml-lint, erb_lint, RuboCop, Herb and eslint-plugin-jsx-a11y: layout, template hygiene, Ruby in templates, conditionals, Rails conventions, HTML and accessibility. It exits 1 when it reports an offense.</p>
+      <p><span id="rule-count">55</span> rules taken from slim-lint, haml-lint, erb_lint, RuboCop, Herb and eslint-plugin-jsx-a11y: layout, template hygiene, Ruby in templates, conditionals, Rails conventions, HTML and accessibility. It exits 1 when it reports an offense.</p>
     </div>
   </section>
 
@@ -104,7 +104,7 @@ super-slim format <span class="nt">--check</span> <span class="o">[</span>PATHâ€
   <span class="na">ConsecutiveControlStatements</span><span class="pi">:</span>
     <span class="na">max</span><span class="pi">:</span> <span class="m">3</span>                   <span class="c1"># lines of `-` before asking for a ruby: block, default 2</span>
   <span class="na">ButtonType</span><span class="pi">:</span>
-    <span class="na">enabled</span><span class="pi">:</span> <span class="kc">true</span>            <span class="c1"># off by default: Autofocus, ButtonType, DatabaseQueries, EmbeddedEngines, GenericLinkText, HardcodedText, InlineEventHandlers, InlineStyles, ScriptNonce, StrictLocals, UnescapedOutput, UnsafeScriptInterpolation</span>
+    <span class="na">enabled</span><span class="pi">:</span> <span class="kc">true</span>            <span class="c1"># off by default: Autofocus, ButtonType, DatabaseQueries, EmbeddedEngines, GenericLinkText, HardcodedText, InlineEventHandlers, InlineStyles, RailsUjsAttributes, ScriptNonce, StrictLocals, UnescapedOutput, UnsafeScriptInterpolation</span>
   <span class="na">DeprecatedClasses</span><span class="pi">:</span>
     <span class="na">preset</span><span class="pi">:</span> <span class="s">bootstrap5</span>       <span class="c1"># Bootstrap 4 classes that Bootstrap 5.3 renamed or dropped</span>
     <span class="na">classes</span><span class="pi">:</span>
@@ -184,6 +184,9 @@ super-slim format <span class="nt">--check</span> <span class="o">[</span>PATHâ€
 <tr><td><a href="#UnsafeJavaScriptAttribute">UnsafeJavaScriptAttribute</a></td><td>Ruby in <code>on*</code> attributes and <code>javascript:</code> URLs goes through <code>to_json</code></td><td class="on">on</td><td></td></tr>
 <tr><td><a href="#UnsafeScriptInterpolation">UnsafeScriptInterpolation</a></td><td>Ruby in scripts goes through <code>to_json</code></td><td class="off">off</td><td></td></tr>
 <tr><td><a href="#ScriptNonce">ScriptNonce</a></td><td>Scripts carry the Content Security Policy nonce</td><td class="off">off</td><td></td></tr>
+<tr class="rule-index-group"><th colspan="4" scope="rowgroup">Turbo, from Herb</th></tr>
+<tr><td><a href="#TurboPermanentId">TurboPermanentId</a></td><td>Permanent elements have an <code>id</code></td><td class="on">on</td><td></td></tr>
+<tr><td><a href="#RailsUjsAttributes">RailsUjsAttributes</a></td><td>Turbo&#39;s attributes, not Rails UJS&#39;s</td><td class="off">off</td><td></td></tr>
 <tr class="rule-index-group"><th colspan="4" scope="rowgroup">HTML and accessibility, from Herb and jsx-a11y</th></tr>
 <tr><td><a href="#DuplicateId">DuplicateId</a></td><td>Each <code>id</code> once per template</td><td class="on">on</td><td></td></tr>
 <tr><td><a href="#DuplicateAttribute">DuplicateAttribute</a></td><td>Each attribute once per tag</td><td class="on">on</td><td></td></tr>
@@ -665,6 +668,32 @@ super-slim format <span class="nt">--check</span> <span class="o">[</span>PATHâ€
     <div><p class="example-label">Flagged</p><pre><code class="language-slim"><span class="nt">script</span><span class="w"> </span><span class="na">src</span><span class="p">=</span><span class="s">"/analytics.js"</span>
 </code></pre><p class="rule-output">A Content Security Policy with nonces blocks this script: give it <code>nonce=content_security_policy_nonce</code></p></div>
     <div><p class="example-label">Clean</p><pre><code class="language-slim"><span class="nt">script</span><span class="w"> </span><span class="na">src</span><span class="p">=</span><span class="s">"/analytics.js"</span><span class="w"> </span><span class="na">nonce</span><span class="p">=</span><span class="n">content_security_policy_nonce</span>
+</code></pre></div>
+  </div>
+  <table class="rule-settings"><thead><tr><th scope="col">Setting</th><th scope="col">Default</th><th scope="col">Meaning</th></tr></thead><tbody><tr><td><code>enabled</code></td><td><code>false</code></td><td><code>true</code> runs the rule, <code>false</code> turns it off</td></tr></tbody></table>
+</article>
+</section>
+<section class="rule-group"><h3>Turbo, from Herb</h3>
+<article class="rule" id="TurboPermanentId">
+  <h4><a href="#TurboPermanentId">TurboPermanentId</a></h4>
+  <p class="rule-badges"><span class="badge on">On by default</span></p>
+  <p class="rule-why">Turbo carries a <code>data-turbo-permanent</code> element over to the next page by matching its <code>id</code>: without one, the element is replaced like the rest of the page, and its state is lost.</p>
+  <div class="rule-examples">
+    <div><p class="example-label">Flagged</p><pre><code class="language-slim"><span class="nc">.player</span><span class="w"> </span><span class="na">data-turbo-permanent</span><span class="p">=</span><span class="kp">true</span>
+</code></pre><p class="rule-output">Give this <code>data-turbo-permanent</code> element an <code>id</code>: Turbo keeps it across pages by its <code>id</code>, and replaces it without one</p></div>
+    <div><p class="example-label">Clean</p><pre><code class="language-slim"><span class="nf">#player</span><span class="w"> </span><span class="na">data-turbo-permanent</span><span class="p">=</span><span class="kp">true</span>
+</code></pre></div>
+  </div>
+  <table class="rule-settings"><thead><tr><th scope="col">Setting</th><th scope="col">Default</th><th scope="col">Meaning</th></tr></thead><tbody><tr><td><code>enabled</code></td><td><code>true</code></td><td><code>true</code> runs the rule, <code>false</code> turns it off</td></tr></tbody></table>
+</article>
+<article class="rule" id="RailsUjsAttributes">
+  <h4><a href="#RailsUjsAttributes">RailsUjsAttributes</a></h4>
+  <p class="rule-badges"><span class="badge off">Off by default</span></p>
+  <p class="rule-why">Rails UJS read <code>data-confirm</code>, <code>data-method</code>, <code>data-remote</code> and <code>data-disable-with</code>; Turbo reads none of them, so after a move from UJS to Turbo the confirmation never shows and the link sends a GET. Turn the rule on once an app runs Turbo without UJS.</p>
+  <div class="rule-examples">
+    <div><p class="example-label">Flagged</p><pre><code class="language-slim"><span class="p">=</span> <span class="n">link_to</span> <span class="s2">"Delete"</span><span class="p">,</span> <span class="n">post_path</span><span class="p">(</span><span class="n">post</span><span class="p">),</span> <span class="ss">data: </span><span class="p">{</span><span class="ss">confirm: </span><span class="s2">"Delete this post?"</span><span class="p">}</span>
+</code></pre><p class="rule-output"><code>data-confirm</code> is for Rails UJS, which Turbo ignores: write <code>data-turbo-confirm</code></p></div>
+    <div><p class="example-label">Clean</p><pre><code class="language-slim"><span class="p">=</span> <span class="n">link_to</span> <span class="s2">"Delete"</span><span class="p">,</span> <span class="n">post_path</span><span class="p">(</span><span class="n">post</span><span class="p">),</span> <span class="ss">data: </span><span class="p">{</span><span class="ss">turbo_confirm: </span><span class="s2">"Delete this post?"</span><span class="p">}</span>
 </code></pre></div>
   </div>
   <table class="rule-settings"><thead><tr><th scope="col">Setting</th><th scope="col">Default</th><th scope="col">Meaning</th></tr></thead><tbody><tr><td><code>enabled</code></td><td><code>false</code></td><td><code>true</code> runs the rule, <code>false</code> turns it off</td></tr></tbody></table>

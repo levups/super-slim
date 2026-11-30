@@ -1077,6 +1077,126 @@ module SuperSlim
         end
       end
 
+      # After Herb's turbo-permanent-require-id: Turbo matches a permanent element across pages by its id.
+      class TurboPermanentId < Rule
+        def offenses(document, _source)
+          enum_for(:each_tag, document).filter_map do |tag,|
+            next unless permanent?(tag) && !attribute_names(tag).include?("id") && !splat?(tag)
+
+            offense(document, document.line_of(tag), "Give this `data-turbo-permanent` element an `id`: Turbo keeps it across pages by its `id`, and replaces it without one")
+          end
+        end
+
+        private
+
+        # Slim leaves out an attribute whose value is false or nil.
+        def permanent?(tag)
+          tag.attributes.any? do |attribute|
+            case attribute
+            when AST::CodeAttribute
+              (attribute.name == "data-turbo-permanent" && !RailsUjsAttributes::OFF_CODE.match?(attribute.code)) ||
+                (attribute.name == "data" && attribute.code.match?(/\bturbo[_-]permanent["']?:\s*+(?!false\b|nil\b)/))
+            when AST::BooleanAttribute, AST::StaticAttribute, AST::QuotedAttribute then attribute.name == "data-turbo-permanent"
+            else false
+            end
+          end
+        end
+      end
+
+      # After Herb's ujs-prefer-turbo-* and ujs-no-remote-attribute: Rails UJS read these attributes, Turbo ignores them.
+      class RailsUjsAttributes < Rule
+        DEFAULTS = {enabled: false}.freeze
+        ADVICE_BY_ATTRIBUTE = {
+          "data-confirm" => "write `data-turbo-confirm`",
+          "data-method" => "write `data-turbo-method`, or use `button_to`",
+          "data-remote" => "remove it, since Turbo submits every form with fetch",
+          "data-disable-with" => "write `data-turbo-submits-with`"
+        }.freeze
+        HELPERS = %i[link_to link_to_if link_to_unless button_to button_tag button form_with form_for form_tag submit submit_tag].to_set.freeze
+        OFF_CODE = /\A\s*\(?\s*(?:false|nil)\s*\)?\s*\z/
+
+        def offenses(document, _source)
+          attribute_offenses(document) + ruby_offenses(document)
+        end
+
+        private
+
+        def attribute_offenses(document)
+          enum_for(:each_tag, document).flat_map do |tag,|
+            names = attribute_names(tag).select { ADVICE_BY_ATTRIBUTE.key?(_1) }
+            names += tag.attributes.grep(AST::CodeAttribute).select { _1.name == "data" }.flat_map { data_attributes(Prism.parse(_1.code).value) }
+            names.uniq!
+            names.map { offense_for(document, document.line_of(tag), _1) }
+          end
+        end
+
+        # `remote: true`, `data: {confirm: …}` and, on a link, `method:` in a helper's options.
+        def ruby_offenses(document)
+          offenses = []
+          each_ruby(document) do |code, lineno|
+            each_prism_node(code) do |node|
+              next unless node.is_a?(Prism::CallNode) && HELPERS.include?(node.name)
+
+              attributes = options_of(node).flat_map do |key, value|
+                next [] if off?(value) && key != "local"
+
+                case key
+                when "data" then data_attributes(value)
+                # form_with reads `local: false`, and ignores `remote:`.
+                when "remote" then (node.name == :form_with) ? [] : ["data-remote"]
+                when "local" then (node.name == :form_with && value.is_a?(Prism::FalseNode)) ? ["data-remote"] : []
+                when "method" then node.name.start_with?("link_to") ? ["data-method"] : []
+                else ADVICE_BY_ATTRIBUTE.key?(key) ? [key] : []
+                end
+              end
+              attributes.uniq.each { offenses << offense_for(document, lineno + node.location.start_line - 1, _1) }
+            end
+          end
+          offenses
+        end
+
+        # Options in braces too, and in form_with's `html:`.
+        def options_of(call)
+          pairs = (call.arguments&.arguments || []).select { _1.is_a?(Prism::KeywordHashNode) || _1.is_a?(Prism::HashNode) }.flat_map { pairs_of(_1) }
+          pairs + pairs.filter_map { |key, value| pairs_of(value) if key == "html" && value.is_a?(Prism::HashNode) }.flatten(1)
+        end
+
+        # `remote: false` and `disable_with: false` render nothing.
+        def off?(value)
+          value.is_a?(Prism::FalseNode) || value.is_a?(Prism::NilNode)
+        end
+
+        def pairs_of(hash)
+          hash.elements.filter_map do |element|
+            next unless element.is_a?(Prism::AssocNode) && (key = key_name(element.key))
+
+            [key, element.value]
+          end
+        end
+
+        def key_name(node)
+          case node
+          when Prism::SymbolNode then node.unescaped
+          when Prism::StringNode then node.unescaped
+          end
+        end
+
+        def data_attributes(node)
+          node = node.statements.body.first if node.is_a?(Prism::ProgramNode)
+          node = node.body&.body&.first while node.is_a?(Prism::ParenthesesNode)
+          return [] unless node.is_a?(Prism::HashNode) || node.is_a?(Prism::KeywordHashNode)
+
+          pairs_of(node).filter_map do |key, value|
+            attribute = "data-#{key.tr("_", "-")}"
+            attribute if ADVICE_BY_ATTRIBUTE.key?(attribute) && !off?(value)
+          end
+        end
+
+        def offense_for(document, lineno, attribute)
+          offense(document, lineno, "`#{attribute}` is for Rails UJS, which Turbo ignores: #{ADVICE_BY_ATTRIBUTE.fetch(attribute)}")
+        end
+      end
+
       # Brakeman parses views with Slim, which refuses these lines: it reports the template and checks nothing in it.
       class SlimSyntax < Rule
         MESSAGE = "Slim, and so Brakeman, cannot read"

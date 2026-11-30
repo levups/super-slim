@@ -83,6 +83,9 @@ EXAMPLE_BY_RULE = {
   "EmptyHeading" => Example.new("h2\np Recent posts\n", "h2 Recent posts\n"),
   "Autofocus" => Example.new("input type=\"search\" name=\"q\" autofocus=true\n", "input type=\"search\" name=\"q\"\n"),
   "GenericLinkText" => Example.new("p\n  | Our plans are listed\n  =< link_to \"here\", plans_path\n", "p\n  = link_to \"Compare our plans\", plans_path\n"),
+  "TurboPermanentId" => Example.new(".player data-turbo-permanent=true\n", "#player data-turbo-permanent=true\n"),
+  "RailsUjsAttributes" => Example.new("= link_to \"Delete\", post_path(post), data: {confirm: \"Delete this post?\"}\n",
+    "= link_to \"Delete\", post_path(post), data: {turbo_confirm: \"Delete this post?\"}\n"),
   "ScriptNonce" => Example.new("script src=\"/analytics.js\"\n", "script src=\"/analytics.js\" nonce=content_security_policy_nonce\n")
 }.freeze
 
@@ -97,6 +100,7 @@ RULES_BY_GROUP = {
   "Conditionals, from RuboCop" => %w[SoleNestedConditional NegatedIfElseCondition UnlessElse],
   "Rails conventions" => %w[InstanceVariables StrictLocals UnusedLocals],
   "JavaScript, from Herb and erb_lint" => %w[UnsafeJavaScriptAttribute UnsafeScriptInterpolation ScriptNonce],
+  "Turbo, from Herb" => %w[TurboPermanentId RailsUjsAttributes],
   "HTML and accessibility, from Herb and jsx-a11y" =>
     %w[DuplicateId DuplicateAttribute ImageAlt IframeTitle AnchorHref NestedLinks NestedForms BlockInParagraph DetailsSummary AriaHiddenFocusable SvgAccessibleName EmptyHeading Autofocus GenericLinkText PositiveTabindex BooleanAttributeValue AriaBooleanValue AriaRole AriaAttribute ButtonType]
 }.freeze
@@ -190,6 +194,11 @@ WHY_BY_RULE = {
     "instructions above it, and on a phone the keyboard covers the page.",
   "GenericLinkText" => "Screen readers can list the links of a page on their own, where “here” or “read more” no longer " \
     "says where each one goes. Only literal text is checked: translations and helpers are not.",
+  "TurboPermanentId" => "Turbo carries a `data-turbo-permanent` element over to the next page by matching its `id`: " \
+    "without one, the element is replaced like the rest of the page, and its state is lost.",
+  "RailsUjsAttributes" => "Rails UJS read `data-confirm`, `data-method`, `data-remote` and `data-disable-with`; Turbo " \
+    "reads none of them, so after a move from UJS to Turbo the confirmation never shows and the link sends a GET. " \
+    "Turn the rule on once an app runs Turbo without UJS.",
   "UnsafeJavaScriptAttribute" => "The browser decodes an attribute's entities before it runs it as JavaScript: " \
     "HTML escaping turns a quote into `&#39;`, which comes back as a quote and ends the string, so a value can run as code. " \
     "`to_json` writes a value JavaScript reads back as data; a Stimulus param or value keeps the Ruby out of JavaScript altogether.",
@@ -252,6 +261,8 @@ SUMMARY_BY_RULE = {
   "EmptyHeading" => "Headings have text",
   "Autofocus" => "No `autofocus`",
   "GenericLinkText" => "No links that only say “here” or “read more”",
+  "TurboPermanentId" => "Permanent elements have an `id`",
+  "RailsUjsAttributes" => "Turbo's attributes, not Rails UJS's",
   "UnsafeJavaScriptAttribute" => "Ruby in `on*` attributes and `javascript:` URLs goes through `to_json`",
   "UnsafeScriptInterpolation" => "Ruby in scripts goes through `to_json`",
   "ScriptNonce" => "Scripts carry the Content Security Policy nonce"
