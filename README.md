@@ -155,7 +155,9 @@ super-slim format --check    # list the files that would change, and fail if the
 super-slim format app/views/posts
 ```
 
-`fmt` is an alias of `format`.
+`fmt` is an alias of `format`. For an editor's unsaved buffer, `super-slim format --stdin PATH` reads the template
+from stdin and writes it formatted to stdout, or unchanged, with the reason on stderr, when the formatter refuses it.
+PATH names the template in messages; the file itself is never read.
 
 The formatter can't change what a page renders. Before writing a file, it compiles the old and the new version and
 compares the Ruby code they produce, using [Prism](https://github.com/ruby/prism). Line breaks, spaces, a trailing
@@ -229,6 +231,9 @@ path, line, column (where the line's content starts), rule, message and the link
 agents. The link is `null` for a syntax error or a `disable` comment that silences nothing, and the line and column too for a
 template that broke the linter. `--format text` prints only the lines, as outside GitHub Actions,
 for a step that reads them; `--format github` prints only the annotations.
+
+`super-slim lint --stdin PATH` lints the template on stdin as if it were saved at PATH: its name in the report, and
+the rules that `include:` and `exclude:` apply to it.
 
 The linter reads its settings from `.super-slim.yml`, in the directory you run it from. Its rules come from other
 linters, so most will look familiar:

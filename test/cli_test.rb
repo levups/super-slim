@@ -164,6 +164,45 @@ class CLITest < Minitest::Test
     end
   end
 
+  def test_lint_reads_a_template_from_stdin_under_the_path_it_is_given
+    in_templates("p Hello\n") do |directory|
+      File.write(".super-slim.yml", "linters:\n  TrailingWhitespace:\n    exclude: [\"admin/**/*\"]\n")
+
+      assert_equal [1, "app/views/unsaved.html.slim:1: [TrailingWhitespace] Trailing whitespace renders: write it with `'` or `>` instead\n"],
+        run_cli("lint", "--stdin", "app/views/unsaved.html.slim", stdin: "p Hello \n")
+      assert_equal [0, ""], run_cli("lint", "--stdin", "admin/unsaved.html.slim", stdin: "p Hello \n")
+      assert_equal "app/views/unsaved.html.slim", JSON.parse(run_cli("lint", "--stdin", "app/views/unsaved.html.slim", "--format", "json", stdin: "p Hello \n").last).first["path"]
+      refute_path_exists File.join(directory, "app")
+    end
+  end
+
+  def test_fmt_reads_a_template_from_stdin_and_writes_it_formatted_to_stdout
+    in_templates("p Hello\n") do
+      assert_equal [0, "ul\n  li Home\n"], run_cli("format", "--stdin", "unsaved.html.slim", stdin: "ul\n   li Home\n")
+      assert_equal [0, "ul\n  li Home\n"], run_cli("fmt", "--stdin", "unsaved.html.slim", stdin: "ul\n  li Home\n")
+      assert_equal [1, "unsaved.html.slim\n"], run_cli("format", "--check", "--stdin", "unsaved.html.slim", stdin: "ul\n   li Home\n")
+      assert_equal [0, ""], run_cli("format", "--stdin", "unsaved.html.slim", "--check", stdin: "ul\n  li Home\n")
+    end
+  end
+
+  def test_fmt_from_stdin_gives_back_a_template_it_refuses_unchanged
+    in_templates("p Hello\n") do
+      status, output, errors = run_cli_with_errors("format", "--stdin", "unsaved.html.slim", stdin: "p(class=\"a\"\n")
+
+      assert_equal [1, "p(class=\"a\"\n"], [status, output]
+      assert_match(/\Aunsaved\.html\.slim: .+\n\z/, errors)
+    end
+  end
+
+  def test_stdin_takes_one_path_and_no_other
+    [%w[lint --stdin], %w[lint --stdin a.slim b.slim], %w[format b.slim --stdin a.slim], %w[format --stdin --check a.slim]].each do |arguments|
+      status, output, errors = run_cli_with_errors(*arguments, stdin: "p Hello\n")
+
+      assert_equal [SuperSlim::CLI::EX_USAGE, ""], [status, output], arguments.join(" ")
+      assert_match "--stdin takes the path of the template, and no other path", errors
+    end
+  end
+
   def test_fmt_check_lists_templates_to_reformat_without_writing_them
     in_templates("ul\n   li Home\n") do |directory|
       status, output = run_cli("format", "--check", ".")
@@ -390,12 +429,12 @@ class CLITest < Minitest::Test
   end
 
   # An empty environment by default: CI sets GITHUB_ACTIONS, which changes what lint prints.
-  def run_cli_with_errors(*arguments, environment: {})
-    stdout, stderr = $stdout, $stderr
-    $stdout, $stderr = StringIO.new, StringIO.new
+  def run_cli_with_errors(*arguments, environment: {}, stdin: "")
+    original_stdin, stdout, stderr = $stdin, $stdout, $stderr
+    $stdin, $stdout, $stderr = StringIO.new(stdin), StringIO.new, StringIO.new
     status = SuperSlim::CLI.new(environment:).call(arguments)
     [status, $stdout.string, $stderr.string]
   ensure
-    $stdout, $stderr = stdout, stderr
+    $stdin, $stdout, $stderr = original_stdin, stdout, stderr
   end
 end
