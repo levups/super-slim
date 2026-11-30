@@ -28,8 +28,8 @@ module SuperSlim
     # What the rules ask of a node's ancestors, worked out as the tree is walked: a list of them, copied at each
     # level, made linting quadratic in the depth of the tree.
     Ancestors = Data.define(:last, :control, :located, :inside_svg, :inside_link, :inside_comment, :inside_script,
-      :inside_form, :inside_paragraph) do
-      def self.root = new(nil, nil, nil, false, false, false, false, false, false)
+      :inside_form, :inside_paragraph, :inside_dialog) do
+      def self.root = new(nil, nil, nil, false, false, false, false, false, false, false)
 
       def under(node, line_by_node)
         tag_name = node.name if node.is_a?(AST::Tag)
@@ -44,7 +44,8 @@ module SuperSlim
           # A template's content is parsed apart from the page: a form in it is not nested.
           inside_form: (inside_form && tag_name != "template") || tag_name == "form" || (node.is_a?(AST::Output) && node.code.match?(FORM_HELPER)),
           inside_paragraph: (tag_name == "p") ||
-            (inside_paragraph && !PARAGRAPH_BOUNDARIES.include?(tag_name) && !PARAGRAPH_CLOSERS.include?(tag_name))
+            (inside_paragraph && !PARAGRAPH_BOUNDARIES.include?(tag_name) && !PARAGRAPH_CLOSERS.include?(tag_name)),
+          inside_dialog: inside_dialog || tag_name == "dialog"
         )
       end
     end

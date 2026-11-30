@@ -68,7 +68,7 @@ super-slim format <span class="nt">--check</span> <span class="o">[</span>PATH�
     <div class="prose">
 <pre><code class="language-console"><span class="gp">$</span><span class="w"> </span>super-slim lint <span class="o">[</span>PATH…]
 <span class="go">app/views/posts/_card.html.slim:3: [ImageAlt] Describe the image with `alt`, or mark it decorative with `alt=""`</span></code></pre>
-      <p><span id="rule-count">48</span> rules taken from slim-lint, haml-lint, erb_lint, RuboCop, Herb and eslint-plugin-jsx-a11y: layout, template hygiene, Ruby in templates, conditionals, Rails conventions, HTML and accessibility. It exits 1 when it reports an offense.</p>
+      <p><span id="rule-count">53</span> rules taken from slim-lint, haml-lint, erb_lint, RuboCop, Herb and eslint-plugin-jsx-a11y: layout, template hygiene, Ruby in templates, conditionals, Rails conventions, HTML and accessibility. It exits 1 when it reports an offense.</p>
     </div>
   </section>
 
@@ -104,7 +104,7 @@ super-slim format <span class="nt">--check</span> <span class="o">[</span>PATH�
   <span class="na">ConsecutiveControlStatements</span><span class="pi">:</span>
     <span class="na">max</span><span class="pi">:</span> <span class="m">3</span>                   <span class="c1"># lines of `-` before asking for a ruby: block, default 2</span>
   <span class="na">ButtonType</span><span class="pi">:</span>
-    <span class="na">enabled</span><span class="pi">:</span> <span class="kc">true</span>            <span class="c1"># off by default: ButtonType, DatabaseQueries, EmbeddedEngines, HardcodedText, InlineEventHandlers, InlineStyles, ScriptNonce, StrictLocals, UnescapedOutput, UnsafeScriptInterpolation</span>
+    <span class="na">enabled</span><span class="pi">:</span> <span class="kc">true</span>            <span class="c1"># off by default: Autofocus, ButtonType, DatabaseQueries, EmbeddedEngines, GenericLinkText, HardcodedText, InlineEventHandlers, InlineStyles, ScriptNonce, StrictLocals, UnescapedOutput, UnsafeScriptInterpolation</span>
   <span class="na">DeprecatedClasses</span><span class="pi">:</span>
     <span class="na">preset</span><span class="pi">:</span> <span class="s">bootstrap5</span>       <span class="c1"># Bootstrap 4 classes that Bootstrap 5.3 renamed or dropped</span>
     <span class="na">classes</span><span class="pi">:</span>
@@ -194,6 +194,11 @@ super-slim format <span class="nt">--check</span> <span class="o">[</span>PATH�
 <tr><td><a href="#NestedForms">NestedForms</a></td><td>No form inside a form</td><td class="on">on</td><td></td></tr>
 <tr><td><a href="#BlockInParagraph">BlockInParagraph</a></td><td>No block element inside a <code>p</code></td><td class="on">on</td><td></td></tr>
 <tr><td><a href="#DetailsSummary">DetailsSummary</a></td><td><code>details</code> have a <code>summary</code></td><td class="on">on</td><td></td></tr>
+<tr><td><a href="#AriaHiddenFocusable">AriaHiddenFocusable</a></td><td>No <code>aria-hidden</code> on what the keyboard reaches</td><td class="on">on</td><td></td></tr>
+<tr><td><a href="#SvgAccessibleName">SvgAccessibleName</a></td><td>Inline <code>svg</code> named, or hidden from screen readers</td><td class="on">on</td><td></td></tr>
+<tr><td><a href="#EmptyHeading">EmptyHeading</a></td><td>Headings have text</td><td class="on">on</td><td></td></tr>
+<tr><td><a href="#Autofocus">Autofocus</a></td><td>No <code>autofocus</code></td><td class="off">off</td><td></td></tr>
+<tr><td><a href="#GenericLinkText">GenericLinkText</a></td><td>No links that only say “here” or “read more”</td><td class="off">off</td><td></td></tr>
 <tr><td><a href="#PositiveTabindex">PositiveTabindex</a></td><td>No positive <code>tabindex</code></td><td class="on">on</td><td></td></tr>
 <tr><td><a href="#BooleanAttributeValue">BooleanAttributeValue</a></td><td>Boolean attributes take <code>true</code> or <code>false</code></td><td class="on">on</td><td></td></tr>
 <tr><td><a href="#AriaBooleanValue">AriaBooleanValue</a></td><td>ARIA states are strings</td><td class="on">on</td><td></td></tr>
@@ -789,6 +794,72 @@ super-slim format <span class="nt">--check</span> <span class="o">[</span>PATH�
 </code></pre></div>
   </div>
   <table class="rule-settings"><thead><tr><th scope="col">Setting</th><th scope="col">Default</th><th scope="col">Meaning</th></tr></thead><tbody><tr><td><code>enabled</code></td><td><code>true</code></td><td><code>true</code> runs the rule, <code>false</code> turns it off</td></tr></tbody></table>
+</article>
+<article class="rule" id="AriaHiddenFocusable">
+  <h4><a href="#AriaHiddenFocusable">AriaHiddenFocusable</a></h4>
+  <p class="rule-badges"><span class="badge on">On by default</span></p>
+  <p class="rule-why"><code>aria-hidden</code> removes an element from what screen readers announce, but the keyboard still reaches it: users land on a control they are told nothing about.</p>
+  <div class="rule-examples">
+    <div><p class="example-label">Flagged</p><pre><code class="language-slim"><span class="nt">button</span><span class="nc">.close</span><span class="w"> </span><span class="na">aria-hidden</span><span class="p">=</span><span class="s">"true"</span><span class="w"> </span><span class="na">type</span><span class="p">=</span><span class="s">"button"</span><span class="w"> </span>×
+</code></pre><p class="rule-output"><code>aria-hidden</code> hides this <code>button</code> from screen readers, not from the keyboard: remove it, or the element from the tab order</p></div>
+    <div><p class="example-label">Clean</p><pre><code class="language-slim"><span class="nt">button</span><span class="nc">.close</span><span class="w"> </span><span class="na">aria-label</span><span class="p">=</span><span class="s">"Close"</span><span class="w"> </span><span class="na">type</span><span class="p">=</span><span class="s">"button"</span><span class="w"> </span>×
+</code></pre></div>
+  </div>
+  <table class="rule-settings"><thead><tr><th scope="col">Setting</th><th scope="col">Default</th><th scope="col">Meaning</th></tr></thead><tbody><tr><td><code>enabled</code></td><td><code>true</code></td><td><code>true</code> runs the rule, <code>false</code> turns it off</td></tr></tbody></table>
+</article>
+<article class="rule" id="SvgAccessibleName">
+  <h4><a href="#SvgAccessibleName">SvgAccessibleName</a></h4>
+  <p class="rule-badges"><span class="badge on">On by default</span></p>
+  <p class="rule-why">Screen readers announce an inline <code>svg</code> as an image with no name, or read its shapes. An icon next to text is decoration, hidden with <code>aria-hidden</code>; one standing alone needs a name.</p>
+  <div class="rule-examples">
+    <div><p class="example-label">Flagged</p><pre><code class="language-slim"><span class="nt">svg</span><span class="w"> </span><span class="na">viewBox</span><span class="p">=</span><span class="s">"0 0 24 24"</span>
+  <span class="nt">path</span><span class="w"> </span><span class="na">d</span><span class="p">=</span><span class="s">"M4 12h16"</span>
+</code></pre><p class="rule-output">Name the <code>svg</code> with <code>aria-label</code> or a <code>title</code> inside it, or hide a decorative one with <code>aria-hidden=&quot;true&quot;</code></p></div>
+    <div><p class="example-label">Clean</p><pre><code class="language-slim"><span class="nt">svg</span><span class="w"> </span><span class="na">viewBox</span><span class="p">=</span><span class="s">"0 0 24 24"</span><span class="w"> </span><span class="na">aria-hidden</span><span class="p">=</span><span class="s">"true"</span>
+  <span class="nt">path</span><span class="w"> </span><span class="na">d</span><span class="p">=</span><span class="s">"M4 12h16"</span>
+</code></pre></div>
+  </div>
+  <table class="rule-settings"><thead><tr><th scope="col">Setting</th><th scope="col">Default</th><th scope="col">Meaning</th></tr></thead><tbody><tr><td><code>enabled</code></td><td><code>true</code></td><td><code>true</code> runs the rule, <code>false</code> turns it off</td></tr></tbody></table>
+</article>
+<article class="rule" id="EmptyHeading">
+  <h4><a href="#EmptyHeading">EmptyHeading</a></h4>
+  <p class="rule-badges"><span class="badge on">On by default</span></p>
+  <p class="rule-why">Screen reader users move through a page by its headings: an empty one is a stop with nothing in it. A heading with an <code>id</code> or a <code>data-</code> attribute, which JavaScript fills, is left alone.</p>
+  <div class="rule-examples">
+    <div><p class="example-label">Flagged</p><pre><code class="language-slim"><span class="nt">h2</span>
+<span class="nt">p</span><span class="w"> </span>Recent<span class="w"> </span>posts
+</code></pre><p class="rule-output">An empty <code>h2</code> is announced as a heading with nothing to say: give it text, or remove it</p></div>
+    <div><p class="example-label">Clean</p><pre><code class="language-slim"><span class="nt">h2</span><span class="w"> </span>Recent<span class="w"> </span>posts
+</code></pre></div>
+  </div>
+  <table class="rule-settings"><thead><tr><th scope="col">Setting</th><th scope="col">Default</th><th scope="col">Meaning</th></tr></thead><tbody><tr><td><code>enabled</code></td><td><code>true</code></td><td><code>true</code> runs the rule, <code>false</code> turns it off</td></tr></tbody></table>
+</article>
+<article class="rule" id="Autofocus">
+  <h4><a href="#Autofocus">Autofocus</a></h4>
+  <p class="rule-badges"><span class="badge off">Off by default</span></p>
+  <p class="rule-why">Focus jumps to the field as the page loads: screen readers start there, past the title and instructions above it, and on a phone the keyboard covers the page.</p>
+  <div class="rule-examples">
+    <div><p class="example-label">Flagged</p><pre><code class="language-slim"><span class="nt">input</span><span class="w"> </span><span class="na">type</span><span class="p">=</span><span class="s">"search"</span><span class="w"> </span><span class="na">name</span><span class="p">=</span><span class="s">"q"</span><span class="w"> </span><span class="na">autofocus</span><span class="p">=</span><span class="kp">true</span>
+</code></pre><p class="rule-output"><code>autofocus</code> moves keyboard and screen reader users past everything above the field: let them reach it</p></div>
+    <div><p class="example-label">Clean</p><pre><code class="language-slim"><span class="nt">input</span><span class="w"> </span><span class="na">type</span><span class="p">=</span><span class="s">"search"</span><span class="w"> </span><span class="na">name</span><span class="p">=</span><span class="s">"q"</span>
+</code></pre></div>
+  </div>
+  <table class="rule-settings"><thead><tr><th scope="col">Setting</th><th scope="col">Default</th><th scope="col">Meaning</th></tr></thead><tbody><tr><td><code>enabled</code></td><td><code>false</code></td><td><code>true</code> runs the rule, <code>false</code> turns it off</td></tr></tbody></table>
+</article>
+<article class="rule" id="GenericLinkText">
+  <h4><a href="#GenericLinkText">GenericLinkText</a></h4>
+  <p class="rule-badges"><span class="badge off">Off by default</span></p>
+  <p class="rule-why">Screen readers can list the links of a page on their own, where “here” or “read more” no longer says where each one goes. Only literal text is checked: translations and helpers are not.</p>
+  <div class="rule-examples">
+    <div><p class="example-label">Flagged</p><pre><code class="language-slim"><span class="nt">p</span>
+  <span class="p">|</span> Our plans are listed
+  <span class="p">=</span><span class="o">&lt;</span> <span class="n">link_to</span> <span class="s2">"here"</span><span class="p">,</span> <span class="n">plans_path</span>
+</code></pre><p class="rule-output"><code>here</code> says nothing once a screen reader lists the links: name where the link goes</p></div>
+    <div><p class="example-label">Clean</p><pre><code class="language-slim"><span class="nt">p</span>
+  <span class="p">=</span> <span class="n">link_to</span> <span class="s2">"Compare our plans"</span><span class="p">,</span> <span class="n">plans_path</span>
+</code></pre></div>
+  </div>
+  <table class="rule-settings"><thead><tr><th scope="col">Setting</th><th scope="col">Default</th><th scope="col">Meaning</th></tr></thead><tbody><tr><td><code>enabled</code></td><td><code>false</code></td><td><code>true</code> runs the rule, <code>false</code> turns it off</td></tr></tbody></table>
 </article>
 <article class="rule" id="PositiveTabindex">
   <h4><a href="#PositiveTabindex">PositiveTabindex</a></h4>
