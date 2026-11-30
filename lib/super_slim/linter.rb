@@ -80,8 +80,8 @@ module SuperSlim
     CONFIG_FILE = ".super-slim.yml"
     # Each rule has an entry there, its name as the fragment: `rake docs` writes them.
     RULES_URL = "https://levups.github.io/super-slim/tools.html"
-    DISABLE_DIRECTIVE = %r{\A﻿?\s*/\s*super-slim:disable(?:\s+(.*?))?\s*\z}
-    DIRECTIVE_REASON = /(?:\A|[\s,])--(?:\s|\z)/
+    DISABLE_DIRECTIVE = %r{\A﻿?[[:space:]]*/[[:space:]]*super-slim:disable(?:[[:space:]]+(.*?))?[[:space:]]*\z}
+    DIRECTIVE_REASON = /(?:\A|[[:space:],])--(?:[[:space:]]|\z)/
     DisableDirective = Data.define(:lineno, :rule_names, :linenos)
     # The layout rules: what `super-slim format` rewrites.
     LAYOUT_RULE_NAMES = %w[Indentation Tab TrailingWhitespace EmptyLines ControlStatementSpacing RedundantDiv].freeze
@@ -187,7 +187,7 @@ module SuperSlim
       rules = @rules.select { _1.applies_to?(relative_path) }
       offenses = rules.flat_map { _1.offenses(document, source) }
       directives, directive_offenses = disable_directives(document, source)
-      directive_offenses += unused_directive_offenses(path, directives, offenses, rules.map { _1.class.rule_name })
+      directive_offenses += unused_directive_offenses(path, directives, offenses, rules)
       disabled_rules_by_lineno = Hash.new { |hash, lineno| hash[lineno] = [] }
       directives.each { |directive| directive.linenos.each { disabled_rules_by_lineno[_1].concat(directive.rule_names) } }
       # The layout rules ask for what `super-slim format` would do, which format off turns down.
@@ -217,8 +217,9 @@ module SuperSlim
       (line.index(/\S/n) || 0) + 1
     end
 
-    # `/ super-slim:disable Rule, OtherRule -- reason` silences those rules on the next line of the template's structure,
-    # comments skipped, and the lines it goes on over: a Slim comment can't share a line with a tag. What follows ` -- `
+    # `/ super-slim:disable Rule, OtherRule -- reason` silences those rules on its own line, the comments
+    # after it, the next line of the template's structure and the lines that line goes on over: a Slim comment can't
+    # share a line with a tag, and a rule may report a comment line (`/# locals:`) or line 1. What follows ` -- `
     # is for the reader. A directive that silences nothing is reported: one naming no rule or a misspelt one, one at the
     # end of the template, and, in call, a rule that finds nothing on the lines it covers.
     def disable_directives(document, source)
@@ -241,15 +242,17 @@ module SuperSlim
         next offenses << Offense.new(document.path, lineno, "Directive", "No line follows to silence") unless target_index
 
         next_lineno = structure_linenos[target_index + 1] || (source.lines.size + 1)
-        directives << DisableDirective.new(lineno, rule_names & known_rule_names, structure_linenos[target_index]...next_lineno)
+        directives << DisableDirective.new(lineno, rule_names & known_rule_names, lineno...next_lineno)
       end
       [directives, offenses]
     end
 
     # A rule turned off, or whose include: and exclude: leave this template out, may come back: its directive stays
     # unreported.
-    def unused_directive_offenses(path, directives, offenses, active_rule_names)
+    def unused_directive_offenses(path, directives, offenses, rules)
       return [] if directives.empty?
+
+      active_rule_names = rules.map { _1.class.rule_name }
 
       found = offenses.to_set { [_1.rule, _1.lineno] }
       directives.filter_map do |directive|

@@ -243,7 +243,9 @@ module SuperSlim
           max = options[:max]
           # A disable comment is for the linter, its reason too long to wrap: no directive could silence its own line.
           each_line(document).filter_map do |line, lineno|
-            offense(document, lineno, "Line is too long [#{line.length}/#{max}]") if line.length > max && !line.match?(DISABLE_DIRECTIVE)
+            next if line.length <= max || (document.outline[lineno]&.kind == :structure && line.match?(DISABLE_DIRECTIVE))
+
+            offense(document, lineno, "Line is too long [#{line.length}/#{max}]")
           end
         end
       end

@@ -288,8 +288,9 @@ Every rule accepts `include:` and `exclude:`, lists of glob patterns matched aga
 `.super-slim.yml` (`**/` matches any number of directories). A rule, an option or a setting the file misspells
 stops `lint` and `format` with an error that names it, rather than being ignored.
 
-A comment silences rules on the next tag or code line, blank lines and comments skipped, and on the lines it goes on
-over. What follows ` -- ` is the reason, for whoever reads the template:
+A comment silences rules on the next tag or code line, blank lines and comments skipped, on the lines it goes on
+over, and on its own line and the comments in between (`/# locals:`, line 1 for StrictLocals). What follows ` -- `
+is the reason, for whoever reads the template, and LineLength lets it run long:
 
 ```slim
 / super-slim:disable ButtonType, InlineStyles -- the dialog's own script styles and submits it

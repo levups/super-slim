@@ -483,6 +483,12 @@ class LinterTest < Minitest::Test
     assert_offenses [], "div\n  div\n    / super-slim:disable ImageAlt -- #{"decorative " * 12}reason\n    img src=\"/a.webp\"\n"
   end
 
+  def test_disable_directive_silences_its_own_line_and_the_comments_after_it
+    assert_offenses [], "/ super-slim:disable UnusedLocals\n/# locals: (title:)\np Hi\n", path: "_card.html.slim"
+    linter = SuperSlim::Linter.new("StrictLocals" => {"enabled" => true})
+    assert_equal [], linter.call("_card.html.slim", "/ super-slim:disable StrictLocals -- rendered by a gem\np Hi\n")
+  end
+
   def test_disable_directive_naming_no_rule_is_reported
     ["/ super-slim:disable -- decorative", "/ super-slim:disable", "/ super-slim:disable ,"].each do |directive|
       offenses = SuperSlim::Linter.new.call("show.html.slim", "#{directive}\nimg src=\"/a.webp\"\n")
@@ -492,7 +498,8 @@ class LinterTest < Minitest::Test
   end
 
   def test_disable_directive_separates_rule_names_with_any_space_and_reaches_trailing_blank_lines
-    assert_offenses [], "/ super-slim:disable ImageAlt, LineLength\nimg src=\"/a.webp\" title=\"#{"a" * 120}\"\n"
+    assert_offenses [], "/ super-slim:disable ImageAlt,\u00a0LineLength\nimg src=\"/a.webp\" title=\"#{"a" * 120}\"\n"
+    assert_offenses [], "/ super-slim:disable ImageAlt\u00a0--\u00a0decorative\nimg src=\"/a.webp\"\n"
     assert_offenses [], "p Hi\n/ super-slim:disable TrailingBlankLines\np Ho\n\n\n"
   end
 
