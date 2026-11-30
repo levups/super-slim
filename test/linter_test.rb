@@ -259,9 +259,10 @@ class LinterTest < Minitest::Test
   end
 
   def test_turbo_permanent_id
-    source = %(#cart data-turbo-permanent=true\n.cart data-turbo-permanent=true\n.cart data-turbo-permanent=true id=cart_id\n.cart*attrs data-turbo-permanent=true\n)
+    source = %(#cart data-turbo-permanent=true\n.cart data-turbo-permanent=true\n.cart data-turbo-permanent=true id=cart_id\n.cart*attrs data-turbo-permanent=true\n) +
+      %(.cart data-turbo-permanent=false\n.cart data={turbo_permanent: true}\n.cart data={turbo_permanent: false}\n)
     offenses = SuperSlim::Linter.new.call("show.html.slim", source).select { _1.rule == "TurboPermanentId" }
-    assert_equal [2], offenses.map(&:lineno)
+    assert_equal [2, 6], offenses.map(&:lineno)
   end
 
   def test_rails_ujs_attributes_is_off_by_default
@@ -274,11 +275,18 @@ class LinterTest < Minitest::Test
       a data=({confirm: "x"}) href="/" X
       = link_to "Delete", post_path(post), "data-confirm" => "Sure?"
       = link_to "Show", post_path(post), data: { turbo_method: :delete }
+      = form_for post, remote: true do |f|
+        = f.submit "Save", data: { disable_with: false }
+      = form_with model: post, local: false do |f|
+        = f.button "Save", data: { disable_with: "Saving…" }
+      = link_to "Delete", post_path(post), { method: :delete }
+      = link_to "Show", post_path(post), remote: false
     SLIM
     linter = SuperSlim::Linter.new({"RailsUjsAttributes" => {"enabled" => true}})
     messages = linter.call("show.html.slim", source).select { _1.rule == "RailsUjsAttributes" }.map { "#{_1.lineno}: #{_1.message[/`[^`]+`/]}" }
-    assert_equal ["1: `data-confirm`", "1: `data-method`", "2: `data-method`", "2: `data-confirm`", "4: `data-remote`",
-      "5: `data-disable-with`", "6: `data-confirm`", "7: `data-confirm`"], messages
+    assert_equal ["1: `data-confirm`", "1: `data-method`", "2: `data-method`", "2: `data-confirm`",
+      "5: `data-disable-with`", "6: `data-confirm`", "7: `data-confirm`", "9: `data-remote`", "11: `data-remote`",
+      "12: `data-disable-with`", "13: `data-method`"], messages
     assert_equal "`data-remote` is for Rails UJS, which Turbo ignores: remove it, since Turbo submits every form with fetch",
       linter.call("show.html.slim", source).find { _1.message.include?("data-remote") }.message
     assert_empty SuperSlim::Linter.new.call("show.html.slim", source).select { _1.rule == "RailsUjsAttributes" }

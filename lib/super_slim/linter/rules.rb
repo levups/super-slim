@@ -1081,10 +1081,24 @@ module SuperSlim
       class TurboPermanentId < Rule
         def offenses(document, _source)
           enum_for(:each_tag, document).filter_map do |tag,|
-            names = attribute_names(tag)
-            next unless names.include?("data-turbo-permanent") && !names.include?("id") && !splat?(tag)
+            next unless permanent?(tag) && !attribute_names(tag).include?("id") && !splat?(tag)
 
             offense(document, document.line_of(tag), "Give this `data-turbo-permanent` element an `id`: Turbo keeps it across pages by its `id`, and replaces it without one")
+          end
+        end
+
+        private
+
+        # Slim leaves out an attribute whose value is false or nil.
+        def permanent?(tag)
+          tag.attributes.any? do |attribute|
+            case attribute
+            when AST::CodeAttribute
+              (attribute.name == "data-turbo-permanent" && !RailsUjsAttributes::OFF_CODE.match?(attribute.code)) ||
+                (attribute.name == "data" && attribute.code.match?(/\bturbo[_-]permanent["']?:\s*+(?!false\b|nil\b)/))
+            when AST::BooleanAttribute, AST::StaticAttribute, AST::QuotedAttribute then attribute.name == "data-turbo-permanent"
+            else false
+            end
           end
         end
       end
@@ -1098,7 +1112,8 @@ module SuperSlim
           "data-remote" => "remove it, since Turbo submits every form with fetch",
           "data-disable-with" => "write `data-turbo-submits-with`"
         }.freeze
-        HELPERS = %i[link_to link_to_if link_to_unless button_to button_tag form_with form_for form_tag submit submit_tag].to_set.freeze
+        HELPERS = %i[link_to link_to_if link_to_unless button_to button_tag button form_with form_for form_tag submit submit_tag].to_set.freeze
+        OFF_CODE = /\A\s*\(?\s*(?:false|nil)\s*\)?\s*\z/
 
         def offenses(document, _source)
           attribute_offenses(document) + ruby_offenses(document)
@@ -1123,9 +1138,13 @@ module SuperSlim
               next unless node.is_a?(Prism::CallNode) && HELPERS.include?(node.name)
 
               attributes = options_of(node).flat_map do |key, value|
+                next [] if off?(value) && key != "local"
+
                 case key
                 when "data" then data_attributes(value)
-                when "remote" then ["data-remote"]
+                # form_with reads `local: false`, and ignores `remote:`.
+                when "remote" then (node.name == :form_with) ? [] : ["data-remote"]
+                when "local" then (node.name == :form_with && value.is_a?(Prism::FalseNode)) ? ["data-remote"] : []
                 when "method" then node.name.start_with?("link_to") ? ["data-method"] : []
                 else ADVICE_BY_ATTRIBUTE.key?(key) ? [key] : []
                 end
@@ -1136,8 +1155,15 @@ module SuperSlim
           offenses
         end
 
+        # Options in braces too, and in form_with's `html:`.
         def options_of(call)
-          (call.arguments&.arguments || []).grep(Prism::KeywordHashNode).flat_map { pairs_of(_1) }
+          pairs = (call.arguments&.arguments || []).select { _1.is_a?(Prism::KeywordHashNode) || _1.is_a?(Prism::HashNode) }.flat_map { pairs_of(_1) }
+          pairs + pairs.filter_map { |key, value| pairs_of(value) if key == "html" && value.is_a?(Prism::HashNode) }.flatten(1)
+        end
+
+        # `remote: false` and `disable_with: false` render nothing.
+        def off?(value)
+          value.is_a?(Prism::FalseNode) || value.is_a?(Prism::NilNode)
         end
 
         def pairs_of(hash)
@@ -1160,9 +1186,9 @@ module SuperSlim
           node = node.body&.body&.first while node.is_a?(Prism::ParenthesesNode)
           return [] unless node.is_a?(Prism::HashNode) || node.is_a?(Prism::KeywordHashNode)
 
-          pairs_of(node).filter_map do |key, _value|
+          pairs_of(node).filter_map do |key, value|
             attribute = "data-#{key.tr("_", "-")}"
-            attribute if ADVICE_BY_ATTRIBUTE.key?(attribute)
+            attribute if ADVICE_BY_ATTRIBUTE.key?(attribute) && !off?(value)
           end
         end
 
