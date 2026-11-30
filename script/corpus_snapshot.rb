@@ -26,7 +26,11 @@ end
 linter = SuperSlim::Linter.new
 digest_or_error = ->(&block) { Corpus.compile_error_or { Digest::SHA256.hexdigest(block.call) } }
 
-paths = ARGV.flat_map { File.file?(_1) ? [File.expand_path(_1)] : Dir[File.join(File.expand_path(_1), "**/*.slim")] }.sort
+paths = ARGV.flat_map do |argument|
+  next [File.expand_path(argument)] if File.file?(argument)
+
+  Dir.glob("**/*.slim", base: File.expand_path(argument)).map { File.join(File.expand_path(argument), _1) }.select { File.file?(_1) }
+end.sort
 if formatted
   puts JSON.generate(paths.to_h { |path| [path, Corpus.compile_error_or { SuperSlim::Formatter.new.call(File.read(path)) }] })
   exit
