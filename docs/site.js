@@ -72,11 +72,15 @@ function renderHome(benchmarks) {
   if (!tiles) return;
   // The corpus behind the headline ratio, so its detail matches the number above it.
   const compileRatio = (corpus) => named(corpus.engines, "Slim").milliseconds / named(corpus.engines, "SuperSlim").milliseconds;
-  const slowest = benchmarks.corpora.reduce((slowest, corpus) => compileRatio(corpus) < compileRatio(slowest) ? corpus : slowest);
+  // Without a corpus (rake bench run without one), speedups() falls back on the page, and so does this detail.
+  const slowest = benchmarks.corpora.reduce((slowest, corpus) => !slowest || compileRatio(corpus) < compileRatio(slowest) ? corpus : slowest, null);
+  const compileDetail = slowest
+    ? `${formatNumber(slowest.templates)} templates of ${slowest.label.replace(/^A /, "a ")}: ${formatSeconds(named(slowest.engines, "SuperSlim").milliseconds)} instead of ${formatSeconds(named(slowest.engines, "Slim").milliseconds)}`
+    : `${formatNumber(named(benchmarks.engines, "SuperSlim").compiles_per_second)} compiles of one page a second instead of ${formatNumber(named(benchmarks.engines, "Slim").compiles_per_second)}`;
   const tile = (value, label, detail) => element("div", { class: "tile" },
     element("span", { class: "tile-value" }, value), element("span", { class: "tile-label" }, label), element("span", { class: "tile-detail" }, detail));
   tiles.append(
-    tile(formatRatio(ratio.compile), "faster compilation", `${formatNumber(slowest.templates)} templates of ${slowest.label.replace(/^A /, "a ")}: ${formatSeconds(named(slowest.engines, "SuperSlim").milliseconds)} instead of ${formatSeconds(named(slowest.engines, "Slim").milliseconds)}`),
+    tile(formatRatio(ratio.compile), "faster compilation", compileDetail),
     tile(formatRatio(ratio.render), "faster rendering", `${formatNumber(named(benchmarks.engines, "SuperSlim").renders_per_second)} pages a second; plain ERB with Erubi: ${formatNumber(named(benchmarks.engines, "Erubi").renders_per_second)}`),
     tile(formatRatio(ratio.renderAllocations), "fewer allocations per render", `${named(benchmarks.engines, "SuperSlim").render_allocations} objects instead of ${named(benchmarks.engines, "Slim").render_allocations}`));
   if (ratio.lint) {
@@ -84,7 +88,11 @@ function renderHome(benchmarks) {
     tiles.append(tile(formatRatio(ratio.lint), "less CPU than slim-lint",
       `${formatNumber(benchmarks.tools.templates)} templates: ${formatSeconds(named(benchmarks.tools.commands, "super-slim lint").milliseconds)} on ${benchmarks.tools.processors} cores, ${formatSeconds(slimLint.milliseconds)} for slim-lint on one`));
   }
-  fill("#tiles-note", `${measuredOn(benchmarks)} Compilation is the slower of the two corpora on the benchmarks page.`);
+  const corpusCount = benchmarks.corpora.length;
+  // rake bench writes at most two: the app given in SUPER_SLIM_CORPUS and the open-source one.
+  const compileSource = corpusCount > 1 ? "the slower of the two corpora on the benchmarks page"
+    : corpusCount === 1 ? "the corpus on the benchmarks page" : "the one-page benchmark";
+  fill("#tiles-note", `${measuredOn(benchmarks)} Compilation is ${compileSource}.`);
 }
 
 function renderBenchmarks(benchmarks) {

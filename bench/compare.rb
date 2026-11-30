@@ -158,7 +158,9 @@ if File.directory?(PUBLIC_CORPUS_DIRECTORY)
     command_timing("super-slim format --check", *super_slim, "format", "--check", PUBLIC_CORPUS_DIRECTORY)
   ]
   if slim_lint && !slim_lint.empty?
-    version = Bundler.with_unbundled_env { `slim-lint --version`[/[\d.]+/] }
+    version = Bundler.with_unbundled_env { IO.popen([slim_lint, "--version"], err: File::NULL, &:read)[/\d[\d.]*/] }
+    # A slim-lint whose gem is gone still has its binstub: it crashes at once, and its timing would look like a win.
+    abort "#{slim_lint} --version failed: reinstall slim_lint (gem install slim_lint) or remove the binstub" unless $?.success? && version
     tools << Bundler.with_unbundled_env do
       command_timing("slim-lint #{version}", slim_lint, "--exclude-linter", "RuboCop", PUBLIC_CORPUS_DIRECTORY)
     end
