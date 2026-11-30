@@ -745,7 +745,7 @@ module SuperSlim
         def enumerable_call?(node)
           case node.name
           when :find then !node.block.nil?
-          when :sum then node.arguments.nil? || node.arguments.arguments.none?(Prism::SymbolNode)
+          when :sum then node.arguments.nil? || node.arguments.arguments.none? { _1.is_a?(Prism::SymbolNode) || _1.is_a?(Prism::InterpolatedSymbolNode) }
           else true
           end
         end

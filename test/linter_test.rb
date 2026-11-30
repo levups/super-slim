@@ -193,7 +193,8 @@ class LinterTest < Minitest::Test
       p = RSVP.count + ::RSVP.count
       p = Admin::FAQ.count
       p = Post::STATES.order(:name) + Admin::FAQ.order(:position)
-      p = Post::STATES.find(1) + Post::STATES.sum(:amount) + Post::STATES.find { _1 } + Post::STATES.sum
+      p = Post::STATES.find(1) + Post::STATES.sum(:amount) + Post::STATES.sum(:"\#{currency}_cents")
+      p = Post::STATES.find { _1 } + Post::STATES.sum + Post::STATES.sum { _1.amount }
       ruby:
         state = Post:: # the first one
           STATES.first
