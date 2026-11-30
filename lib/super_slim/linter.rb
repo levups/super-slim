@@ -217,10 +217,10 @@ module SuperSlim
       (line.index(/\S/n) || 0) + 1
     end
 
-    # `/ super-slim:disable Rule, OtherRule -- reason` silences those rules on the comments after it, the next structure
-    # line and the lines it goes on over (a Slim comment can't share a line with a tag), and on line 1 from line 1.
-    # What follows ` -- ` is for the reader. A directive naming no rule, a misspelt one, or with no line after it is
-    # reported here; one whose rules find nothing, in unused_directive_offenses.
+    # `/ super-slim:disable Rule, OtherRule -- reason` silences those rules from the line after its own comment, through
+    # the comments that follow, to the next structure line and the lines it goes on over, or to the end after comments
+    # only. What follows ` -- ` is for the reader. A directive naming no rule, a misspelt one, or with no line after it
+    # is reported here; one whose rules find nothing, in unused_directive_offenses.
     def disable_directives(document, source)
       directives = []
       offenses = []
@@ -237,11 +237,11 @@ module SuperSlim
         (rule_names - known_rule_names).each do |rule_name|
           offenses << Offense.new(document.path, lineno, "Directive", "`#{rule_name}` is not a rule of super-slim lint")
         end
-        target_index = (index + 1...structure_linenos.size).find { !document.lines[structure_linenos[_1] - 1].match?(Parser::CODE_COMMENT) }
-        next offenses << Offense.new(document.path, lineno, "Directive", "No line follows to silence") unless target_index
+        next offenses << Offense.new(document.path, lineno, "Directive", "No line follows to silence") unless (first_lineno = structure_linenos[index + 1])
 
-        next_lineno = structure_linenos[target_index + 1] || (source.lines.size + 1)
-        directives << DisableDirective.new(lineno, rule_names & known_rule_names, ((lineno == 1) ? 1 : lineno + 1)...next_lineno)
+        target_index = (index + 1...structure_linenos.size).find { !document.lines[structure_linenos[_1] - 1].match?(Parser::CODE_COMMENT) }
+        next_lineno = (structure_linenos[target_index + 1] if target_index) || (source.lines.size + 1)
+        directives << DisableDirective.new(lineno, rule_names & known_rule_names, first_lineno...next_lineno)
       end
       [directives, offenses]
     end

@@ -483,11 +483,18 @@ class LinterTest < Minitest::Test
     assert_offenses [], "div\n  div\n    / super-slim:disable ImageAlt -- #{"decorative " * 12}reason\n    img src=\"/a.webp\"\n"
   end
 
-  def test_disable_directive_silences_its_own_line_and_the_comments_after_it
+  def test_disable_directive_silences_the_comments_after_it_but_not_its_own_text
     assert_offenses [], "/ super-slim:disable UnusedLocals\n/# locals: (title:)\np Hi\n", path: "_card.html.slim"
     linter = SuperSlim::Linter.new("StrictLocals" => {"enabled" => true})
-    assert_equal [], linter.call("_card.html.slim", "/ super-slim:disable StrictLocals -- rendered by a gem\np Hi\n")
-    assert_offenses ["TrailingWhitespace:2"], "p Hi\n/ super-slim:disable TrailingWhitespace \np Ho \n"
+    assert_equal [[3, "StrictLocals"]], linter.call("_card.html.slim", "/ Card\n\np Hi\n").map { [_1.lineno, _1.rule] }
+    assert_equal [], linter.call("_card.html.slim", "/ Card\n/ super-slim:disable StrictLocals -- rendered by a gem\np Hi\n")
+    assert_offenses ["Directive:1", "TrailingWhitespace:1"], "/ super-slim:disable TrailingWhitespace \np Ho\n"
+    assert_offenses ["Directive:2", "TrailingWhitespace:3"], "p\n/ super-slim:disable TrailingWhitespace\n  note \np Ho\n"
+  end
+
+  def test_disable_directive_followed_by_comments_only_reaches_the_end
+    assert_offenses [], "p Hi\np Ho\n/ super-slim:disable TrailingBlankLines\n/ end of card\n\n\n"
+    assert_offenses [], "/ super-slim:disable UnusedLocals\n/# locals: (title:)\n", path: "_card.html.slim"
   end
 
   def test_disable_directive_naming_no_rule_is_reported

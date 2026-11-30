@@ -289,7 +289,7 @@ Every rule accepts `include:` and `exclude:`, lists of glob patterns matched aga
 stops `lint` and `format` with an error that names it, rather than being ignored.
 
 A comment silences rules on the next tag or code line, blank lines and comments skipped, on the lines it goes on
-over, and on the comments in between (`/# locals:`), and on line 1 when it opens the template. What follows ` -- `
+over, and on the comments in between (`/# locals:`), or to the end when only comments follow. What follows ` -- `
 is the reason, for whoever reads the template, and LineLength lets it run long:
 
 ```slim

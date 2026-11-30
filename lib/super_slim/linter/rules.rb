@@ -341,7 +341,9 @@ module SuperSlim
         def offenses(document, _source)
           return [] if !document.partial? || document.lines.any? { _1.match?(%r{\A\s*/#\s*locals:}) }
 
-          [offense(document, 1, "Declare the partial's locals: `/# locals: (name:)`")]
+          # On the first line of code, below the comments where a disable comment goes.
+          lineno = (1..document.lines.size).find { document.outline[_1]&.kind == :structure && !document.lines[_1 - 1].match?(Parser::CODE_COMMENT) }
+          [offense(document, lineno || 1, "Declare the partial's locals: `/# locals: (name:)`")]
         end
       end
 
