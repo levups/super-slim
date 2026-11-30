@@ -2,6 +2,27 @@
 
 ## [Unreleased]
 
+## [3.9.0] — 2026-11-30
+
+The linter writes JSON and GitHub annotations, reads a template from stdin for editors, and reports disable comments that no longer silence anything.
+
+**Breaking**
+- In GitHub Actions, `super-slim lint` follows its lines with one `::error` annotation per offense, shown on the pull request. `--format text` prints the lines alone, as before.
+- `super-slim lint` reports a `/ super-slim:disable` comment that silences nothing: no rule named, an unknown rule, no line after it, or a rule that finds nothing on the lines it covers. A comment left behind once its template was fixed fails `lint` until it goes. A rule turned off, or kept away by `include:` and `exclude:`, is not reported.
+- StrictLocals reports the partial's first line of code instead of line 1, so that a disable comment above it reaches it.
+
+**New**
+- `super-slim lint --format json` prints the offenses as one array: path, line, column, rule, message and link to the rule. `--format github` prints only the annotations.
+- `super-slim lint --stdin PATH` and `super-slim format --stdin PATH` read the template from stdin, for an editor's unsaved buffer. PATH names it in messages and for `include:` and `exclude:`. `format` writes the template formatted to stdout, or unchanged whenever it stops short.
+- A disable comment takes a reason after ` -- `, and covers the comments after it: UnusedLocals on `/# locals:` can be silenced.
+
+**Faster**
+- Linting a template full of disable comments: 16,000 lines with one every other line take 0.08 s instead of 5 s.
+
+**Fixed**
+- Template text, file names and `.super-slim.yml` errors can no longer slip a GitHub workflow command (`::stop-commands::`, `##[`) into a CI log.
+- An unreadable `.super-slim.yml` (a directory, no permission) is a one-line usage error, exit 64, instead of a backtrace.
+
 ## [3.8.2] — 2026-11-28
 
 A `#` in a regexp or a character literal no longer breaks templates Slim renders, `super-slim format` takes negated conditions it used to refuse, and five lint rules give advice that holds.
@@ -373,7 +394,8 @@ renders what Slim 5 renders with `format: :html, sort_attrs: false`, byte for by
 - Ruby 3.3 or later, every Ruby still maintained, Rails 8.0 or 8.1 for the railtie, and strscan 3.1.1 or later,
   newer than the one Ruby 3.3 ships.
 
-[Unreleased]: https://github.com/levups/super-slim/compare/v3.8.2...HEAD
+[Unreleased]: https://github.com/levups/super-slim/compare/v3.9.0...HEAD
+[3.9.0]: https://github.com/levups/super-slim/compare/v3.8.2...v3.9.0
 [3.8.2]: https://github.com/levups/super-slim/compare/v3.8.0...v3.8.2
 [3.8.0]: https://github.com/levups/super-slim/compare/v3.7.0...v3.8.0
 [3.7.0]: https://github.com/levups/super-slim/compare/v3.6.3...v3.7.0
