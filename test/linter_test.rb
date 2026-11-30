@@ -755,6 +755,42 @@ class LinterTest < Minitest::Test
     assert_offenses ["Directive:2"], "p\n/ super-slim:disable ImageAlt\n"
   end
 
+  def test_disable_directive_skips_html_comments_and_the_reason_nested_below_it
+    assert_offenses [], "/ super-slim:disable ImageAlt\n/! note\nimg src=\"/a.webp\"\n"
+    assert_offenses [], "/ super-slim:disable ImageAlt -- the reason\n  goes on #{("here " * 30).strip}\nimg src=\"/a.webp\"\n"
+  end
+
+  def test_disable_directive_at_the_end_of_a_block_silences_nothing_outside_it
+    assert_offenses ["Directive:3", "ImageAlt:4"], "div\n  p a\n  / super-slim:disable ImageAlt\nimg src=\"/a.webp\"\n"
+    assert_offenses ["Directive:3", "ImageAlt:5"], "div\n  p a\n  / super-slim:disable ImageAlt\n  / note\nimg src=\"/a.webp\"\n"
+    assert_offenses [], "div\n  p a\n  / super-slim:disable LineLength\n  / #{"x" * 130}\np b\n"
+  end
+
+  def test_disable_directive_followed_by_comments_only_is_reported_for_a_rule_that_is_off
+    assert_offenses ["Directive:2"], "p Hi\n/ super-slim:disable ButtonType\n/ end\n"
+  end
+
+  def test_line_length_counts_a_line_that_only_looks_like_a_directive
+    assert_offenses ["Directive:1", "Directive:1", "LineLength:1"], "/ super-slim:disable Nope #{"x" * 130}\np Hi\n"
+    assert_offenses ["Directive:1", "LineLength:1"], "/ super-slim:disable #{"x" * 130}\np Hi\n"
+  end
+
+  def test_trailing_blank_lines_with_crlf_line_endings
+    assert_offenses ["TrailingBlankLines:3"], "p Hi\r\n\r\n\r\n"
+    assert_offenses [], "p Hi\r\n"
+  end
+
+  def test_strict_locals_leaves_a_partial_of_comments_only_alone
+    linter = SuperSlim::Linter.new("StrictLocals" => {"enabled" => true})
+    assert_empty linter.call("_card.html.slim", "/ Nothing here yet\n")
+  end
+
+  def test_a_source_in_another_encoding_is_read_as_utf8
+    ["div.a Hé\n".b.freeze, "div.a Hé\n".dup.force_encoding("ISO-8859-1").freeze].each do |source|
+      assert_equal [[1, "RedundantDiv"]], SuperSlim::Linter.new.call("show.html.slim", source).map { [_1.lineno, _1.rule] }
+    end
+  end
+
   def test_layout_rules_stay_quiet_where_format_is_off
     assert_offenses ["Indentation:6"], "div\n  / super-slim:format off\n  p\n       span    a\nspan\n   em\n"
   end

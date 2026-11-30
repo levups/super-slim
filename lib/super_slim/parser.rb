@@ -61,6 +61,8 @@ module SuperSlim
     FORMAT_DIRECTIVE = %r{\A﻿?\s*/\s*super-slim:format\s+(off|on)\s*\z}
     # A comment that renders nothing: not `/!` or `/[if IE]`.
     CODE_COMMENT = %r{\A﻿?\s*/(?![!\[])}
+    # Code and HTML comments, not the conditional comments that hold markup.
+    COMMENT = %r{\A﻿?\s*/(?!\[)}
 
     # A string separator splits 6x faster than the regexp, which only templates with \r need.
     def self.split_lines(source)
