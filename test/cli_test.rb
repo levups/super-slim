@@ -312,7 +312,11 @@ class CLITest < Minitest::Test
   def test_paths_that_are_not_utf8_or_read_under_the_c_locale
     in_templates("p Hello\n") do
       FileUtils.mkdir_p("é")
-      File.write("é/caf\xE9.slim".b, "details\n  p Hi\n")
+      begin
+        File.write("é/caf\xE9.slim".b, "details\n  p Hi\n")
+      rescue Errno::EILSEQ
+        skip "this filesystem refuses file names that are not UTF-8 (APFS)"
+      end
       File.write("é/café.slim", "details\n  p Hi\n")
       [{"LC_ALL" => "C", "LANG" => "C"}, {"LC_ALL" => "C.UTF-8"}].each do |locale|
         %w[text json github].each do |output_format|
