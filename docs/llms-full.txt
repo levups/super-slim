@@ -2053,7 +2053,7 @@ Rendering is what a production server repeats on every request. Compiling happen
 
 ### Whole apps
 
-Every `.slim` template compiled once, the way a fresh server process does on its first requests, counting only the templates both engines compile. Median of 7 runs.
+Every `.slim` template compiled once, the way a fresh server process does on its first requests, counting only the templates both engines compile. Median of 7 runs; a small app is compiled several times per run, up to 1,000, and divided back.
 
 ### Formatter and linter
 

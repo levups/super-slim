@@ -8,7 +8,7 @@ require "slim"
 require "super_slim"
 
 directory = ARGV.fetch(0)
-templates = Dir[File.join(directory, "**/*.slim")].sort.to_h { |path| [path, File.read(path)] }
+templates = Dir.glob("**/*.slim", base: directory).map { File.join(directory, _1) }.sort.to_h { |path| [path, File.read(path)] }
 XML_EXTENSIONS = %w[.rss.slim .atom.slim .xml.slim].freeze
 format_by_path = templates.keys.to_h { |path| [path, (XML_EXTENSIONS.any? { path.end_with?(_1) }) ? :xml : :html] }
 
