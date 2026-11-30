@@ -12,12 +12,14 @@ module SuperSlim
       Usage: super-slim lint [--format text|json|github] [PATH…]   report what breaks the rules of .super-slim.yml
              super-slim format [--check] [PATH…]                   rewrite templates in their canonical layout (alias: fmt)
              super-slim version
+      With --stdin PATH in place of paths, lint and format read one template from stdin, PATH naming it.
     TEXT
     SKIPPED_DIRECTORIES = %r{(\A|/)(\.git|node_modules|tmp|vendor)/}
     EX_USAGE = 64
     HELP_OPTIONS = %w[--help -h].freeze
     OPTIONS_BY_COMMAND = {"format" => ["--check"], "fmt" => ["--check"]}.freeze
     OUTPUT_FORMATS = %w[text json github].freeze
+    STDIN_COMMANDS = %w[lint format fmt].freeze
     # File names and template text reach the terminal and CI logs, where escapes and a `::` line are commands.
     CONTROL_CHARACTER = /[\x00-\x08\x0a-\x1f\x7f]/
     # What a GitHub workflow command reads as the end of its message, or of one of its properties.
@@ -31,13 +33,30 @@ module SuperSlim
       @environment = environment
     end
 
+    # An editor replaces its buffer with what `format --stdin` prints: whatever stops it short of writing the template,
+    # a refusal, a usage or configuration error or a crash, the template goes back as it came. Not under --check, whose
+    # stdout lists paths, nor from a terminal, where reading would wait for the end of input.
     def call(arguments)
+      @template_written = false
+      @stdin_source = nil
+      run(arguments)
+    ensure
+      give_back_stdin if !@template_written && gives_back_stdin?(arguments)
+    end
+
+    private
+
+    def run(arguments)
       return puts(USAGE) || 0 if arguments.first == "help" || arguments.intersect?(HELP_OPTIONS)
 
       command, *arguments = arguments
       if command == "lint"
         output_format, arguments = extract_output_format(arguments)
         return warn("--format takes one of #{OUTPUT_FORMATS.join(", ")}", USAGE) || EX_USAGE if output_format == false
+      end
+      if STDIN_COMMANDS.include?(command)
+        stdin_path, arguments = extract_stdin_path(arguments)
+        return warn("--stdin takes the path of the template, and no other path", USAGE) || EX_USAGE if stdin_path == false
       end
       unknown_option = (arguments.grep(/\A-/) - OPTIONS_BY_COMMAND.fetch(command, [])).first
       return warn(printable("Unknown option #{unknown_option}"), USAGE) || EX_USAGE if unknown_option
@@ -49,14 +68,12 @@ module SuperSlim
       end
       SuperSlim.tailwind_classes = configuration["tailwind_classes"] if configuration.key?("tailwind_classes")
       case command
-      when "lint" then lint(arguments, configuration, output_format ? [output_format] : default_output_formats)
-      when "format", "fmt" then format(arguments, configuration["format"] || configuration.fetch("fmt", {}))
+      when "lint" then lint(arguments, configuration, output_format ? [output_format] : default_output_formats, stdin_path)
+      when "format", "fmt" then format(arguments, configuration["format"] || configuration.fetch("fmt", {}), stdin_path)
       when "version", "--version" then puts(VERSION) || 0
       else warn(USAGE) || EX_USAGE
       end
     end
-
-    private
 
     # `--format json` or `--format=json`, the last one winning: the format, nil when there is none, false when a value
     # is missing or unknown; then the other arguments.
@@ -75,23 +92,36 @@ module SuperSlim
       [output_format, remaining]
     end
 
+    # `--stdin PATH` or `--stdin=PATH`, for an editor's unsaved buffer: PATH, nil without the option, false when PATH
+    # is missing or empty, or another path or --stdin is given; then the other arguments. `--stdin=` takes a PATH that
+    # starts with a dash.
+    def extract_stdin_path(arguments)
+      index = arguments.index { _1 == "--stdin" || _1.start_with?("--stdin=") } or return [nil, arguments]
+      remaining = arguments.dup
+      if remaining[index].include?("=")
+        path = remaining.delete_at(index).split("=", 2).last
+      else
+        _option, path = remaining.slice!(index, 2)
+        path = nil if path&.start_with?("-")
+      end
+      others = remaining.any? { !_1.start_with?("-") || _1 == "--stdin" || _1.start_with?("--stdin=") }
+      return [false, remaining] if path.nil? || path.empty? || others
+
+      [path, remaining]
+    end
+
     # In GitHub Actions, annotations follow the text, which the log would otherwise show as bare messages.
     def default_output_formats
       (@environment["GITHUB_ACTIONS"] == "true") ? %w[text github] : %w[text]
     end
 
-    def lint(paths, configuration, output_formats)
+    def lint(paths, configuration, output_formats, stdin_path)
       begin
         linter = Linter.new(configuration.fetch("linters", {}))
       rescue Error => exception
         return warn(printable(exception.message)) || EX_USAGE
       end
-      offenses = Parallel.map(templates(paths)) do |path|
-        linter.call(path, File.read(path))
-      # One template that breaks SuperSlim, a bug or a stack too deep, must not hide the offenses of the others.
-      rescue StandardError, SystemStackError => exception
-        [Linter::Offense.new(path, 0, "Error", "#{exception.class}: #{exception.message.lines.first&.strip}")]
-      end.flatten
+      offenses = stdin_path ? lint_template(linter, stdin_path, from_stdin: true) : Parallel.map(templates(paths)) { lint_template(linter, _1) }.flatten
       if output_formats == ["json"]
         rule_names = Linter::Rules.all.to_set(&:rule_name)
         puts json_report(offenses, rule_names)
@@ -101,6 +131,14 @@ module SuperSlim
         link_rules(offenses)
       end
       offenses.empty? ? 0 : 1
+    end
+
+    # One template that breaks SuperSlim, a bug or a stack too deep, must not hide the offenses of the others.
+    # A template from stdin is not at its path.
+    def lint_template(linter, path, from_stdin: false)
+      linter.call(path, from_stdin ? $stdin.read : File.read(path))
+    rescue StandardError, SystemStackError => exception
+      [Linter::Offense.new(path, 0, "Error", "#{exception.class}: #{exception.message.lines.first&.strip}")]
     end
 
     # A line that starts with `::`, whatever GitHub counts as spaces before it, is a workflow command:
@@ -154,9 +192,11 @@ module SuperSlim
       File.absolute_path(path)
     end
 
-    def format(arguments, options)
+    def format(arguments, options, stdin_path)
       check = arguments.delete("--check")
       formatter = Formatter.new(max_line_length: options["max_line_length"], attribute_delimiters: options.fetch("attribute_delimiters", "()"))
+      return format_stdin(formatter, stdin_path, check) if stdin_path
+
       outcomes = Parallel.map(templates(arguments)) do |path|
         source = File.read(path)
         formatted = formatter.call(source)
@@ -165,11 +205,42 @@ module SuperSlim
         replace(path, formatted) unless check
         [:reformatted, path]
       rescue StandardError, SystemStackError => exception
-        message = exception.message.lines.first&.strip
-        [:refused, "#{path}: #{exception.is_a?(Error) ? message : "#{exception.class}: #{message}"}"]
+        [:refused, refusal(path, exception)]
       end
       outcomes.compact.each { |outcome, text| (outcome == :reformatted) ? puts(printable(text_path(text))) : warn(printable(text_path(text))) }
       (outcomes.any? { |outcome,| outcome == :refused || (outcome == :reformatted && check) }) ? 1 : 0
+    end
+
+    # A template the formatter refuses goes back unchanged, from call. With --check, stdout is the path of a template
+    # that would change, as for files.
+    def format_stdin(formatter, path, check)
+      begin
+        @stdin_source = $stdin.read
+        formatted = formatter.call(@stdin_source)
+      rescue StandardError, SystemStackError => exception
+        return warn(printable(text_path(refusal(path, exception)))) || 1
+      end
+      return (formatted == @stdin_source) ? 0 : puts(printable(text_path(path))) || 1 if check
+
+      @template_written = true
+      $stdout.write(formatted)
+      0
+    end
+
+    def gives_back_stdin?(arguments)
+      %w[format fmt].include?(arguments.first) && !arguments.include?("--check") && !arguments.intersect?(HELP_OPTIONS) &&
+        arguments.any? { _1 == "--stdin" || _1.start_with?("--stdin=") } && !$stdin.tty?
+    end
+
+    def give_back_stdin
+      $stdout.write(@stdin_source || $stdin.read)
+    rescue SystemCallError, IOError
+      nil
+    end
+
+    def refusal(path, exception)
+      message = exception.message.lines.first&.strip
+      "#{path}: #{exception.is_a?(Error) ? message : "#{exception.class}: #{message}"}"
     end
 
     # A template found in a directory is a regular file of its own: a symlink in a checkout could point the
