@@ -250,6 +250,8 @@ too. Its rules come from other linters, so most will look familiar:
 | DuplicateId, DuplicateAttribute, ImageAlt, IframeTitle, AnchorHref (also `href="#"` and `javascript:`), NestedLinks, NestedForms (`button_to` included), BlockInParagraph, DetailsSummary, AriaHiddenFocusable, SvgAccessibleName, EmptyHeading, PositiveTabindex, BooleanAttributeValue, AriaBooleanValue (`aria-*=true` renders no value, `aria-*=false` no attribute), AriaRole, AriaAttribute | Herb, eslint-plugin-jsx-a11y | on |
 | ButtonType, InlineStyles, InlineEventHandlers (`onclick` and other `on*` attributes) | eslint-plugin-react, haml-lint | off |
 | Autofocus, GenericLinkText (“here”, “read more”) | Herb | off |
+| TurboPermanentId (`data-turbo-permanent` without `id`) | Herb | on |
+| RailsUjsAttributes (`data-confirm`, `data-method`, `data-remote`, `data-disable-with`, also in helpers' options) | Herb | off |
 | DeprecatedClasses (`classes: {old: new}`, `old-*: new-*` for a prefix), DeprecatedAttributes (`attributes: {old: new}`), both with `preset: bootstrap5` | erb_lint | on, but empty |
 | UnescapedOutput (`==`, `html_safe`, `raw`, `#{{}}`) | Brakeman, erb_lint | off |
 | UnsafeJavaScriptAttribute (Ruby in `on*` attributes and `javascript:` URLs without `to_json`) | Herb | on |

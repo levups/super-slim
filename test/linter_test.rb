@@ -258,6 +258,32 @@ class LinterTest < Minitest::Test
     assert_empty SuperSlim::Linter.new.call("show.html.slim", source).select { _1.rule == "GenericLinkText" }
   end
 
+  def test_turbo_permanent_id
+    source = %(#cart data-turbo-permanent=true\n.cart data-turbo-permanent=true\n.cart data-turbo-permanent=true id=cart_id\n.cart*attrs data-turbo-permanent=true\n)
+    offenses = SuperSlim::Linter.new.call("show.html.slim", source).select { _1.rule == "TurboPermanentId" }
+    assert_equal [2], offenses.map(&:lineno)
+  end
+
+  def test_rails_ujs_attributes_is_off_by_default
+    source = <<~SLIM
+      a href="/x" data-confirm="Sure?" data-method="delete" X
+      = link_to "Delete", post_path(post), method: :delete, data: { confirm: "Sure?" }
+      = button_to "Delete", post_path(post), method: :delete, data: { turbo_confirm: "Sure?" }
+      = form_with model: post, remote: true do |f|
+        = f.submit "Save", data: { disable_with: "Saving…" }
+      a data=({confirm: "x"}) href="/" X
+      = link_to "Delete", post_path(post), "data-confirm" => "Sure?"
+      = link_to "Show", post_path(post), data: { turbo_method: :delete }
+    SLIM
+    linter = SuperSlim::Linter.new({"RailsUjsAttributes" => {"enabled" => true}})
+    messages = linter.call("show.html.slim", source).select { _1.rule == "RailsUjsAttributes" }.map { "#{_1.lineno}: #{_1.message[/`[^`]+`/]}" }
+    assert_equal ["1: `data-confirm`", "1: `data-method`", "2: `data-method`", "2: `data-confirm`", "4: `data-remote`",
+      "5: `data-disable-with`", "6: `data-confirm`", "7: `data-confirm`"], messages
+    assert_equal "`data-remote` is for Rails UJS, which Turbo ignores: remove it, since Turbo submits every form with fetch",
+      linter.call("show.html.slim", source).find { _1.message.include?("data-remote") }.message
+    assert_empty SuperSlim::Linter.new.call("show.html.slim", source).select { _1.rule == "RailsUjsAttributes" }
+  end
+
   def test_string_output_inline_after_a_tag
     linter = SuperSlim::Linter.new
     messages = linter.call("show.html.slim", %(span.note = "(estimate)"\nspan = "Hello"\np\n  = "(alone)"\n)).map(&:message)

@@ -250,6 +250,8 @@ too. Its rules come from other linters, so most will look familiar:
 | DuplicateId, DuplicateAttribute, ImageAlt, IframeTitle, AnchorHref (also `href="#"` and `javascript:`), NestedLinks, NestedForms (`button_to` included), BlockInParagraph, DetailsSummary, AriaHiddenFocusable, SvgAccessibleName, EmptyHeading, PositiveTabindex, BooleanAttributeValue, AriaBooleanValue (`aria-*=true` renders no value, `aria-*=false` no attribute), AriaRole, AriaAttribute | Herb, eslint-plugin-jsx-a11y | on |
 | ButtonType, InlineStyles, InlineEventHandlers (`onclick` and other `on*` attributes) | eslint-plugin-react, haml-lint | off |
 | Autofocus, GenericLinkText (“here”, “read more”) | Herb | off |
+| TurboPermanentId (`data-turbo-permanent` without `id`) | Herb | on |
+| RailsUjsAttributes (`data-confirm`, `data-method`, `data-remote`, `data-disable-with`, also in helpers' options) | Herb | off |
 | DeprecatedClasses (`classes: {old: new}`, `old-*: new-*` for a prefix), DeprecatedAttributes (`attributes: {old: new}`), both with `preset: bootstrap5` | erb_lint | on, but empty |
 | UnescapedOutput (`==`, `html_safe`, `raw`, `#{{}}`) | Brakeman, erb_lint | off |
 | UnsafeJavaScriptAttribute (Ruby in `on*` attributes and `javascript:` URLs without `to_json`) | Herb | on |
@@ -860,7 +862,7 @@ $ super-slim lint [PATH…]
 app/views/posts/_card.html.slim:3: [ImageAlt] Describe the image with `alt`, or mark it decorative with `alt=""`
 ```
 
-53 rules taken from slim-lint, haml-lint, erb_lint, RuboCop, Herb and eslint-plugin-jsx-a11y: layout, template hygiene, Ruby in templates, conditionals, Rails conventions, HTML and accessibility. It exits 1 when it reports an offense.
+55 rules taken from slim-lint, haml-lint, erb_lint, RuboCop, Herb and eslint-plugin-jsx-a11y: layout, template hygiene, Ruby in templates, conditionals, Rails conventions, HTML and accessibility. It exits 1 when it reports an offense.
 
 ### Ruby in templates
 
@@ -900,7 +902,7 @@ linters:
   ConsecutiveControlStatements:
     max: 3                   # lines of `-` before asking for a ruby: block, default 2
   ButtonType:
-    enabled: true            # off by default: Autofocus, ButtonType, DatabaseQueries, EmbeddedEngines, GenericLinkText, HardcodedText, InlineEventHandlers, InlineStyles, ScriptNonce, StrictLocals, UnescapedOutput, UnsafeScriptInterpolation
+    enabled: true            # off by default: Autofocus, ButtonType, DatabaseQueries, EmbeddedEngines, GenericLinkText, HardcodedText, InlineEventHandlers, InlineStyles, RailsUjsAttributes, ScriptNonce, StrictLocals, UnescapedOutput, UnsafeScriptInterpolation
   DeprecatedClasses:
     preset: bootstrap5       # Bootstrap 4 classes that Bootstrap 5.3 renamed or dropped
     classes:
@@ -979,6 +981,9 @@ Every example runs through the linter when this page is generated: the flagged o
 | [UnsafeJavaScriptAttribute](https://levups.github.io/super-slim/tools.html#UnsafeJavaScriptAttribute) | Ruby in `on*` attributes and `javascript:` URLs goes through `to_json` | on |  |
 | [UnsafeScriptInterpolation](https://levups.github.io/super-slim/tools.html#UnsafeScriptInterpolation) | Ruby in scripts goes through `to_json` | off |  |
 | [ScriptNonce](https://levups.github.io/super-slim/tools.html#ScriptNonce) | Scripts carry the Content Security Policy nonce | off |  |
+| Turbo, from Herb |  |  |  |
+| [TurboPermanentId](https://levups.github.io/super-slim/tools.html#TurboPermanentId) | Permanent elements have an `id` | on |  |
+| [RailsUjsAttributes](https://levups.github.io/super-slim/tools.html#RailsUjsAttributes) | Turbo's attributes, not Rails UJS's | off |  |
 | HTML and accessibility, from Herb and jsx-a11y |  |  |  |
 | [DuplicateId](https://levups.github.io/super-slim/tools.html#DuplicateId) | Each `id` once per template | on |  |
 | [DuplicateAttribute](https://levups.github.io/super-slim/tools.html#DuplicateAttribute) | Each attribute once per tag | on |  |
@@ -1861,6 +1866,56 @@ Clean
 
 ```slim
 script src="/analytics.js" nonce=content_security_policy_nonce
+```
+
+| Setting | Default | Meaning |
+| --- | --- | --- |
+| `enabled` | `false` | `true` runs the rule, `false` turns it off |
+
+#### Turbo, from Herb
+
+##### [TurboPermanentId](https://levups.github.io/super-slim/tools.html#TurboPermanentId)
+
+On by default
+
+Turbo carries a `data-turbo-permanent` element over to the next page by matching its `id`: without one, the element is replaced like the rest of the page, and its state is lost.
+
+Flagged
+
+```slim
+.player data-turbo-permanent=true
+```
+
+Give this `data-turbo-permanent` element an `id`: Turbo keeps it across pages by its `id`, and replaces it without one
+
+Clean
+
+```slim
+#player data-turbo-permanent=true
+```
+
+| Setting | Default | Meaning |
+| --- | --- | --- |
+| `enabled` | `true` | `true` runs the rule, `false` turns it off |
+
+##### [RailsUjsAttributes](https://levups.github.io/super-slim/tools.html#RailsUjsAttributes)
+
+Off by default
+
+Rails UJS read `data-confirm`, `data-method`, `data-remote` and `data-disable-with`; Turbo reads none of them, so after a move from UJS to Turbo the confirmation never shows and the link sends a GET. Turn the rule on once an app runs Turbo without UJS.
+
+Flagged
+
+```slim
+= link_to "Delete", post_path(post), data: {confirm: "Delete this post?"}
+```
+
+`data-confirm` is for Rails UJS, which Turbo ignores: write `data-turbo-confirm`
+
+Clean
+
+```slim
+= link_to "Delete", post_path(post), data: {turbo_confirm: "Delete this post?"}
 ```
 
 | Setting | Default | Meaning |
