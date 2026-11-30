@@ -59,6 +59,11 @@ class RuboCopTest < Minitest::Test
     assert_includes rubocop("--format", "simple", template: "p(\n"), "no offenses detected"
   end
 
+  def test_a_broken_super_slim_configuration_leaves_rubocop_running
+    output = rubocop("--format", "simple", template: "p = foo( 1 )\n", config: "linters: 5\n")
+    assert_includes output, "Layout/SpaceInsideParens"
+  end
+
   def teardown
     FileUtils.rm_rf(@directory)
   end
@@ -66,9 +71,10 @@ class RuboCopTest < Minitest::Test
   private
 
   # A process of its own: RuboCop memoizes the working directory and the project root.
-  def rubocop(*options, template: TEMPLATE)
+  def rubocop(*options, template: TEMPLATE, config: nil)
     @directory = Dir.mktmpdir
     File.write(File.join(@directory, "page.html.slim"), template)
+    File.write(File.join(@directory, ".super-slim.yml"), config) if config
     File.write(File.join(@directory, ".rubocop.yml"), <<~YAML)
       plugins:
         - super-slim

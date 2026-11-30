@@ -14,6 +14,7 @@ module SuperSlim
              super-slim version
       With --stdin PATH in place of paths, lint and format read one template from stdin, PATH naming it.
       Both read the nearest .super-slim.yml from the current directory up, or the file --config PATH names.
+      Arguments after -- are paths, even those that start with a dash.
     TEXT
     SKIPPED_DIRECTORIES = %r{(\A|/)(\.git|node_modules|tmp|vendor)/}
     EX_USAGE = 64
@@ -22,8 +23,9 @@ module SuperSlim
     OUTPUT_FORMATS = %w[text json github].freeze
     STDIN_COMMANDS = %w[lint format fmt].freeze
     CONFIG_OPTIONS = %w[--config -c].freeze
-    # File names and template text reach the terminal and CI logs, where escapes and a `::` line are commands.
-    CONTROL_CHARACTER = /[\x00-\x08\x0a-\x1f\x7f]/
+    # File names and template text reach the terminal and CI logs, where escapes and a `::` line are commands, and
+    # bidirectional overrides reorder what a reader sees. A backslash is escaped too, so that `\e` can only be one.
+    CONTROL_CHARACTER = /[\x00-\x08\x0a-\x1f\x7f\u0080-\u009f\u061c\u200e\u200f\u202a-\u202e\u2066-\u2069\\]/
     # What a GitHub workflow command reads as the end of its message, or of one of its properties.
     GITHUB_DATA_ESCAPE_BY_CHARACTER = {"%" => "%25", "\r" => "%0D", "\n" => "%0A"}.freeze
     GITHUB_PROPERTY_ESCAPE_BY_CHARACTER = GITHUB_DATA_ESCAPE_BY_CHARACTER.merge(":" => "%3A", "," => "%2C").freeze
@@ -38,20 +40,31 @@ module SuperSlim
     # An editor replaces its buffer with what `format --stdin` prints: whatever stops it short of writing the template,
     # a refusal, a usage or configuration error or a crash, the template goes back as it came. Not under --check, whose
     # stdout lists paths, nor from a terminal, where reading would wait for the end of input.
+    # `lint --stdin` drains what it did not read, so that the editor writing to it gets no broken pipe.
     def call(arguments)
       @template_written = false
       @stdin_source = nil
       run(arguments)
+    rescue Interrupt
+      @interrupted = true
+      130
     ensure
-      give_back_stdin if !@template_written && gives_back_stdin?(arguments)
+      finish_stdin(arguments) unless @interrupted
     end
 
     private
 
     def run(arguments)
-      return puts(USAGE) || 0 if arguments.first == "help" || arguments.intersect?(HELP_OPTIONS)
+      arguments, paths = split_paths(arguments)
+      if arguments.first == "help" || arguments.intersect?(HELP_OPTIONS)
+        # On stdout, an editor would take the usage for the template.
+        return stdin?(arguments) ? warn(USAGE) || 0 : puts(USAGE) || 0
+      end
+      return puts(VERSION) || 0 if %w[version --version].include?(arguments.first) && arguments.size == 1 && paths.empty?
 
       command, *arguments = arguments
+      arguments = arguments.map { valid_or_bytes(_1) }
+      paths = paths.map { valid_or_bytes(_1) }
       if command == "lint"
         output_format, arguments = extract_output_format(arguments)
         return warn("--format takes one of #{OUTPUT_FORMATS.join(", ")}", USAGE) || EX_USAGE if output_format == false
@@ -60,11 +73,16 @@ module SuperSlim
         config_path, arguments = extract_config_path(arguments)
         return warn("--config takes the path of a configuration file", USAGE) || EX_USAGE if config_path == false
 
-        stdin_path, arguments = extract_stdin_path(arguments)
-        return warn("--stdin takes the path of the template, and no other path", USAGE) || EX_USAGE if stdin_path == false
+        stdin_path, arguments, stdin_error = extract_stdin_path(arguments)
+        stdin_error ||= printable("--stdin reads one template: #{paths.first} is a path too") if stdin_path && paths.any?
+        return warn(stdin_error, USAGE) || EX_USAGE if stdin_error
+        return warn("--stdin reads a template piped to it, not typed in a terminal", USAGE) || EX_USAGE if stdin_path && $stdin.tty?
       end
-      unknown_option = (arguments.grep(/\A-/) - OPTIONS_BY_COMMAND.fetch(command, [])).first
+      unknown_option = (arguments.select { _1.start_with?("-") } - OPTIONS_BY_COMMAND.fetch(command, [])).first
       return warn(printable("Unknown option #{unknown_option}"), USAGE) || EX_USAGE if unknown_option
+
+      check = arguments.delete("--check")
+      arguments += paths unless stdin_path
 
       begin
         config_path ||= Linter.configuration_path
@@ -77,10 +95,25 @@ module SuperSlim
       SuperSlim.tailwind_classes = configuration["tailwind_classes"] if configuration.key?("tailwind_classes")
       case command
       when "lint" then lint(arguments, configuration, output_format ? [output_format] : default_output_formats, stdin_path)
-      when "format", "fmt" then format(arguments, configuration["format"] || configuration.fetch("fmt", {}), stdin_path)
-      when "version", "--version" then puts(VERSION) || 0
+      when "format", "fmt" then format(arguments, configuration["format"] || configuration.fetch("fmt", {}), stdin_path, check)
       else warn(USAGE) || EX_USAGE
       end
+    end
+
+    # The arguments before `--`, then the paths after it.
+    def split_paths(arguments)
+      index = arguments.index("--") or return [arguments, []]
+      [arguments[0...index], arguments[(index + 1)..]]
+    end
+
+    # An argument or a file name that is not valid UTF-8 stays as bytes: they still name the file, and nothing reads
+    # them as text but printable, which scrubs them.
+    def valid_or_bytes(text)
+      text.valid_encoding? ? text : text.b
+    end
+
+    def stdin?(arguments)
+      arguments.any? { _1 == "--stdin" || _1.start_with?("--stdin=") }
     end
 
     # `--format json` or `--format=json`, the last one winning: the format, nil when there is none, false when a value
@@ -122,22 +155,25 @@ module SuperSlim
       [config_path, remaining]
     end
 
-    # `--stdin PATH` or `--stdin=PATH`, for an editor's unsaved buffer: PATH, nil without the option, false when PATH
-    # is missing or empty, or another path or --stdin is given; then the other arguments. `--stdin=` takes a PATH that
-    # starts with a dash.
+    # `--stdin PATH` or `--stdin=PATH`, for an editor's unsaved buffer: PATH, nil without the option; then the other
+    # arguments, and what is wrong: PATH missing or empty, or another path or --stdin given. `--stdin=` takes a PATH
+    # that starts with a dash, and an option right after `--stdin` stays an option.
     def extract_stdin_path(arguments)
-      index = arguments.index { _1 == "--stdin" || _1.start_with?("--stdin=") } or return [nil, arguments]
+      index = arguments.index { _1 == "--stdin" || _1.start_with?("--stdin=") } or return [nil, arguments, nil]
       remaining = arguments.dup
       if remaining[index].include?("=")
         path = remaining.delete_at(index).split("=", 2).last
       else
-        _option, path = remaining.slice!(index, 2)
-        path = nil if path&.start_with?("-")
+        remaining.delete_at(index)
+        path = remaining.delete_at(index) unless remaining[index].nil? || remaining[index].start_with?("-")
       end
-      others = remaining.any? { !_1.start_with?("-") || _1 == "--stdin" || _1.start_with?("--stdin=") }
-      return [false, remaining] if path.nil? || path.empty? || others
+      return [nil, remaining, "--stdin takes the path of the template"] if path.nil? || path.empty?
+      return [nil, remaining, "--stdin is given twice"] if stdin?(remaining)
 
-      [path, remaining]
+      other = remaining.find { !_1.start_with?("-") }
+      return [nil, remaining, printable("--stdin reads one template: #{other} is a path too")] if other
+
+      [path, remaining, nil]
     end
 
     # In GitHub Actions, annotations follow the text, which the log would otherwise show as bare messages.
@@ -152,6 +188,7 @@ module SuperSlim
         return warn(printable(exception.message)) || EX_USAGE
       end
       offenses = stdin_path ? lint_template(linter, stdin_path, from_stdin: true) : Parallel.map(templates(paths)) { lint_template(linter, _1) }.flatten
+      @stdin_read = true if stdin_path
       if output_formats == ["json"]
         rule_names = Linter::Rules.all.to_set(&:rule_name)
         puts json_report(offenses, rule_names)
@@ -160,7 +197,18 @@ module SuperSlim
         offenses.each { puts github_annotation(_1) } if output_formats.include?("github")
         link_rules(offenses)
       end
-      offenses.empty? ? 0 : 1
+      report_unreadable
+      (offenses.empty? && @unreadable.to_a.empty?) ? 0 : 1
+    end
+
+    # A directory the linter or the formatter could not read holds templates nobody checked: a failure.
+    def report_unreadable
+      @unreadable.to_a.each { warn(printable(_1)) }
+    end
+
+    # Errors go to stderr whatever the warning level: Kernel#warn says nothing under -W0.
+    def warn(*lines)
+      $stderr.puts(*lines) # rubocop:disable Style/StderrPuts -- Kernel#warn is silent under -W0
     end
 
     # One template that breaks SuperSlim, a bug or a stack too deep, must not hide the offenses of the others.
@@ -212,6 +260,11 @@ module SuperSlim
         root = File.join(physical_path(workspace), "")
         absolute_path = File.join(physical_path(File.dirname(path)), File.basename(path))
         return absolute_path.delete_prefix(root) if absolute_path.start_with?(root)
+
+        # A templates directory symlinked out of the workspace is still in it as written.
+        root = File.join(File.absolute_path(workspace), "")
+        absolute_path = File.absolute_path(path)
+        return absolute_path.delete_prefix(root) if absolute_path.start_with?(root)
       end
       path.delete_prefix("./")
     end
@@ -222,8 +275,7 @@ module SuperSlim
       File.absolute_path(path)
     end
 
-    def format(arguments, options, stdin_path)
-      check = arguments.delete("--check")
+    def format(arguments, options, stdin_path, check)
       formatter = Formatter.new(max_line_length: options["max_line_length"], attribute_delimiters: options.fetch("attribute_delimiters", "()"))
       return format_stdin(formatter, stdin_path, check) if stdin_path
 
@@ -238,7 +290,8 @@ module SuperSlim
         [:refused, refusal(path, exception)]
       end
       outcomes.compact.each { |outcome, text| (outcome == :reformatted) ? puts(printable(text_path(text))) : warn(printable(text_path(text))) }
-      (outcomes.any? { |outcome,| outcome == :refused || (outcome == :reformatted && check) }) ? 1 : 0
+      report_unreadable
+      (@unreadable.to_a.any? || outcomes.any? { |outcome,| outcome == :refused || (outcome == :reformatted && check) }) ? 1 : 0
     end
 
     # A template the formatter refuses goes back unchanged, from call. With --check, stdout is the path of a template
@@ -257,13 +310,16 @@ module SuperSlim
       0
     end
 
-    def gives_back_stdin?(arguments)
-      %w[format fmt].include?(arguments.first) && !arguments.include?("--check") && !arguments.intersect?(HELP_OPTIONS) &&
-        arguments.any? { _1 == "--stdin" || _1.start_with?("--stdin=") } && !$stdin.tty?
-    end
+    # The template back to the editor when format did not write it, the rest of stdin read when lint did not.
+    def finish_stdin(arguments)
+      arguments, _paths = split_paths(arguments)
+      return unless stdin?(arguments) && !$stdin.tty?
 
-    def give_back_stdin
-      $stdout.write(@stdin_source || $stdin.read)
+      if %w[format fmt].include?(arguments.first) && !arguments.include?("--check")
+        $stdout.write(@stdin_source || $stdin.read) unless @template_written
+      elsif !@stdin_read && @stdin_source.nil?
+        $stdin.read
+      end
     rescue SystemCallError, IOError
       nil
     end
@@ -276,24 +332,38 @@ module SuperSlim
     # A template found in a directory is a regular file of its own: a symlink in a checkout could point the
     # formatter at any file the user can write, and a device or a FIFO would never end.
     def templates(paths)
+      @unreadable = []
       paths = ["."] if paths.empty?
-      paths.flat_map do |path|
-        next [path] unless File.directory?(path)
-
-        templates_in(path).filter_map do |template|
-          template_path = File.join(path, template)
-          template_path if !template.match?(SKIPPED_DIRECTORIES) && File.lstat(template_path).file?
-        end
-      end.sort
+      paths.flat_map { |path| File.directory?(path) ? templates_in(path) : [path] }.sort
     end
 
-    # A glob of the whole directory would walk the skipped directories too, node_modules first of all.
-    def templates_in(directory)
-      subdirectories = Dir.children(directory).select do |name|
-        !name.start_with?(".") && !"#{name}/".match?(SKIPPED_DIRECTORIES) && File.lstat(File.join(directory, name)).directory?
+    # Walked by hand: a glob would go through the skipped directories too, node_modules first of all, and pass over
+    # a directory it cannot read without a word. Hidden files and directories are left out, as a glob does.
+    def templates_in(root)
+      templates = []
+      directories = [root]
+      until directories.empty?
+        directory = directories.pop
+        begin
+          names = Dir.children(directory)
+        rescue SystemCallError => exception
+          @unreadable << "#{directory}: #{exception.message.sub(/ (?:@|-) .*\z/m, "")}"
+          next
+        end
+        names.each do |name|
+          name = valid_or_bytes(name)
+          next if name.start_with?(".")
+
+          path = File.join(directory, name)
+          stat = File.lstat(path)
+          if stat.directory?
+            directories << path unless "#{name}/".b.match?(SKIPPED_DIRECTORIES)
+          elsif stat.file? && name.end_with?(".slim")
+            templates << path
+          end
+        end
       end
-      Dir.glob("*.slim", base: directory) +
-        subdirectories.flat_map { |name| Dir.glob("**/*.slim", base: File.join(directory, name)).map { |template| File.join(name, template) } }
+      templates
     end
 
     # Written beside the template then renamed over it, so that a full disk or a kill cannot leave it cut short.
@@ -307,8 +377,9 @@ module SuperSlim
     end
 
     def printable(text)
+      text = text.dup.force_encoding(Encoding::UTF_8) if text.encoding == Encoding::BINARY
       # GitHub's runner also reads `##[command]` anywhere in a line: `##[stop-commands]` would swallow the annotations.
-      text.scrub.gsub(CONTROL_CHARACTER) { |character| character.inspect[1...-1] }.gsub("##[", "#\\x23[")
+      text.scrub.gsub(CONTROL_CHARACTER) { |character| (character.ord > 0x7f) ? Kernel.format("\\u%04X", character.ord) : character.inspect[1...-1] }.gsub("##[", "#\\x23[")
     end
   end
 end

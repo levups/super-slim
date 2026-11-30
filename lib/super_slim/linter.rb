@@ -127,7 +127,8 @@ module SuperSlim
       directory = File.expand_path(directory)
       loop do
         path = File.join(directory, CONFIG_FILE)
-        return path if File.exist?(path)
+        # A broken symlink is found, to be reported, not passed over.
+        return path if File.exist?(path) || File.symlink?(path)
         return if File.exist?(File.join(directory, ".git"))
 
         parent = File.dirname(directory)
@@ -142,10 +143,16 @@ module SuperSlim
       return check_configuration({}) unless path
 
       name = File.absolute_path?(path) ? relative_to_current_directory(path) : path
+      # A FIFO would never end, and a directory or a broken symlink would fail with a message about something else.
+      raise Error, "#{name}: not a file" unless File.file?(path)
+
+      text = File.binread(path).force_encoding(Encoding::UTF_8).delete_prefix("\uFEFF")
+      raise Error, "#{name}: not UTF-8 text" unless text.valid_encoding? && !text.include?("\0")
+
       begin
-        configuration = YAML.safe_load_file(path) || {}
+        configuration = YAML.safe_load(text, filename: name) || {}
       rescue Psych::Exception => exception
-        raise Error, "#{name}: #{exception.message.sub(/\A\(#{Regexp.escape(path)}\): /, "")}"
+        raise Error, "#{name}: #{exception.message.delete_prefix("(#{name}): ")}"
       end
       check_configuration(configuration, name)
     end
@@ -192,7 +199,16 @@ module SuperSlim
 
         kind, classes = VALUE_KIND_BY_DEFAULT_CLASS.fetch(default.class)
         raise Error, "`#{rule_name}: #{key}` must be #{kind}" unless classes.any? { options[key.to_s].is_a?(_1) }
+        # `classes:` and `attributes:` map names to names, or to nothing to drop a preset's entry.
+        next unless (mapping = options[key.to_s]).is_a?(Hash)
+        next if mapping.all? { |from, to| from.is_a?(String) && (to.nil? || to.is_a?(String)) }
+
+        raise Error, "`#{rule_name}: #{key}` must map names to names"
       end
+      return unless options.key?("preset")
+
+      presets = PRESETS.filter_map { |preset, options_by_rule| preset if options_by_rule.key?(rule_name) }
+      raise Error, "#{rule_name}: unknown preset `#{options["preset"]}`, use one of: #{presets.join(", ")}" unless presets.include?(options["preset"])
     end
     private_class_method :check_rule_options
 
@@ -210,16 +226,19 @@ module SuperSlim
     private_class_method :check_format_options
 
     # A misspelt name is a setting that does nothing and says nothing: the rule it meant to turn off stays on.
+    # YAML reads `~:` and `no:` as nil and false, which a set difference would let through.
     def self.check_names(names, known_names, kind)
-      unknown_name = (names - known_names).first or return
+      unknown_name = names.find { !known_names.include?(_1) }
+      return if unknown_name.nil? && names.none?(nil)
 
-      raise Error, "`#{unknown_name}` is not #{kind}, use one of: #{known_names.join(", ")}"
+      raise Error, "`#{unknown_name.nil? ? "~" : unknown_name}` is not #{kind}, use one of: #{known_names.join(", ")}"
     end
     private_class_method :check_names
 
     # include: and exclude: globs match paths relative to `root`, the directory of .super-slim.yml.
     def initialize(options_by_rule_name = {}, root = Dir.pwd)
       @root = File.join(File.expand_path(root), "")
+      @physical_root = File.join(physical_path(@root) || @root, "")
       @rules = Rules.all.filter_map do |rule_class|
         options = rule_class::DEFAULTS.merge(options_by_rule_name.fetch(rule_class.rule_name, {}).transform_keys(&:to_sym))
         options = with_preset(rule_class.rule_name, options) if options[:preset]
@@ -259,11 +278,26 @@ module SuperSlim
 
     private
 
+    # Resolved through symlinks, the file's directory when the file itself is not there (a template on stdin).
+    def physical_path(path)
+      File.realpath(path)
+    rescue SystemCallError
+      begin
+        File.join(File.realpath(File.dirname(path)), File.basename(path))
+      rescue SystemCallError
+        nil
+      end
+    end
+
     # A template outside the configuration's directory, under --config config/super-slim.yml, is `../app/…`. By hand:
     # Pathname#relative_path_from reads a constant no Ractor but the main one can.
     def relative_path(path)
       absolute_path = File.absolute_path(path)
       return absolute_path.delete_prefix(@root) if absolute_path.start_with?(@root)
+
+      # A path that reaches the project through a symlink: compared with both resolved.
+      physical_path = physical_path(absolute_path)
+      return physical_path.delete_prefix(@physical_root) if physical_path&.start_with?(@physical_root)
 
       root_parts = @root.split(File::SEPARATOR)
       path_parts = absolute_path.split(File::SEPARATOR)
