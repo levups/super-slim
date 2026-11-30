@@ -186,21 +186,24 @@ class LinterTest < Minitest::Test
       p = Date::DAYNAMES.index(Post::STATES.first)
       p = MAX_SIZES.last
       p = Admin::ROLES.find { _1.start_with?("a") }
-      p = Post::ÉTATS.first
+      p = Post::RÉSUMÉS.first
       p = Post::IDS.first
       p = Post::STATES.where(large: true)
       p = FAQ.all.size
       p = RSVP.count + ::RSVP.count
       p = Admin::FAQ.count
+      p = Post::STATES.order(:name) + Admin::FAQ.order(:position)
       ruby:
         state = Post:: # the first one
           STATES.first
     SLIM
     messages = linter.call("show.html.slim", source).map { |offense| "#{offense.lineno}: #{offense.message.split(" quer").first}" }
     assert_equal ["1: `where`, `exists?`", "2: `where`", "4: `Tag.order`", "10: `Admin::Post.last`", "11: `Post.find`", "12: `Post.count`",
-      "13: `Post.where`", "19: `where`", "20: `FAQ.all`", "21: `RSVP.count`, `::RSVP.count`"], messages
+      "13: `Post.where`", "19: `Post::STATES.where`", "20: `FAQ.all`", "21: `RSVP.count`, `::RSVP.count`",
+      "23: `Post::STATES.order`, `Admin::FAQ.order`"], messages
     assert_empty SuperSlim::Linter.new.call("show.html.slim", source)
     assert_equal ["DatabaseQueries"], linter.call("show.html.slim", "p = Post::.count\n").map(&:rule)
+    assert_empty linter.call("show.html.slim", "ruby:\n  # encoding: iso-8859-1\n  x = Post::RÉSUMÉS.first\n")
   end
 
   def test_conditionals_rubocop_would_rewrite

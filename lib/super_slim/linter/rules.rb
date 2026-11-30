@@ -704,7 +704,9 @@ module SuperSlim
         DEFAULTS = {enabled: false}.freeze
         QUERY_METHODS = %i[where find_by find_by! pluck pick exists? find_each find_in_batches in_batches].to_set.freeze
         # Called on a constant, these read a model's table: `Tag.order(:name)`.
-        MODEL_METHODS = %i[all order find first last count limit includes joins sum minimum maximum].to_set.freeze
+        RELATION_METHODS = %i[all order limit includes joins].to_set.freeze
+        # These too, unless the constant holds a value, which arrays and hashes answer as well.
+        ENUMERABLE_METHODS = %i[find first last count sum minimum maximum].to_set.freeze
         CAPITALS = /\A\p{Lu}[\p{Lu}\d_]*\z/
 
         def offenses(document, _source)
@@ -727,30 +729,33 @@ module SuperSlim
         private
 
         def query(node)
-          return unless node.receiver
-          return unless MODEL_METHODS.include?(node.name) || QUERY_METHODS.include?(node.name)
+          receiver = node.receiver
+          return unless receiver
 
-          if model?(node.receiver)
-            "#{node.receiver.slice}.#{node.name}"
-          elsif QUERY_METHODS.include?(node.name)
-            node.name.to_s
+          constant = receiver.is_a?(Prism::ConstantReadNode) || receiver.is_a?(Prism::ConstantPathNode)
+          if QUERY_METHODS.include?(node.name)
+            constant ? "#{receiver.slice}.#{node.name}" : node.name.to_s
+          elsif constant && (RELATION_METHODS.include?(node.name) || (ENUMERABLE_METHODS.include?(node.name) && !value?(receiver)))
+            "#{receiver.slice}.#{node.name}"
           end
         end
 
         # A constant in capitals holds a value when it sits in a namespace or has an underscore: `Post::STATES`,
         # `MAX_SIZES`. Alone, it names a model: `FAQ`, `RSVP`.
-        def model?(receiver)
-          case receiver
-          when Prism::ConstantReadNode
-            name = receiver.name.to_s
-            !CAPITALS.match?(name) || !name.include?("_")
-          when Prism::ConstantPathNode
-            # 2026-11: Prism 0.19 (Ruby 3.3) has no ConstantPathNode#name, and its child is a MissingNode in `Post::.count`.
-            name = (receiver.respond_to?(:name) ? receiver.name : (receiver.child.name if receiver.child.is_a?(Prism::ConstantReadNode))).to_s
-            !CAPITALS.match?(name) || (receiver.parent.nil? && !name.include?("_"))
-          else
-            false
+        def value?(constant)
+          name = constant_name(constant)
+          CAPITALS.match?(name) && (name.include?("_") || (constant.is_a?(Prism::ConstantPathNode) && !constant.parent.nil?))
+        end
+
+        def constant_name(constant)
+          # 2026-11: Prism 0.19 (Ruby 3.3) has no ConstantPathNode#name, and its child is a MissingNode in `Post::.count`.
+          name = if constant.respond_to?(:name)
+            constant.name
+          elsif constant.child.is_a?(Prism::ConstantReadNode)
+            constant.child.name
           end
+          # Templates are UTF-8, whatever a `# encoding:` comment in a `ruby:` block says.
+          name.to_s.dup.force_encoding(Encoding::UTF_8).scrub
         end
       end
 
