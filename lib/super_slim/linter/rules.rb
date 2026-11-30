@@ -241,7 +241,12 @@ module SuperSlim
 
         def offenses(document, _source)
           max = options[:max]
-          each_line(document).filter_map { |line, lineno| offense(document, lineno, "Line is too long [#{line.length}/#{max}]") if line.length > max }
+          # A disable comment is for the linter: naming LineLength for its long reason would also silence the next line.
+          each_line(document).filter_map do |line, lineno|
+            next if line.length <= max || (document.outline[lineno]&.kind == :structure && line.match?(DISABLE_DIRECTIVE))
+
+            offense(document, lineno, "Line is too long [#{line.length}/#{max}]")
+          end
         end
       end
 
@@ -336,7 +341,9 @@ module SuperSlim
         def offenses(document, _source)
           return [] if !document.partial? || document.lines.any? { _1.match?(%r{\A\s*/#\s*locals:}) }
 
-          [offense(document, 1, "Declare the partial's locals: `/# locals: (name:)`")]
+          # On the first line of code, below the comments where a disable comment goes.
+          lineno = (1..document.lines.size).find { document.outline[_1]&.kind == :structure && !document.lines[_1 - 1].match?(Parser::CODE_COMMENT) }
+          [offense(document, lineno || [document.lines.size, 1].max, "Declare the partial's locals: `/# locals: (name:)`")]
         end
       end
 

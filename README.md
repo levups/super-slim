@@ -288,13 +288,19 @@ Every rule accepts `include:` and `exclude:`, lists of glob patterns matched aga
 `.super-slim.yml` (`**/` matches any number of directories). A rule, an option or a setting the file misspells
 stops `lint` and `format` with an error that names it, rather than being ignored.
 
-A comment silences rules on the next tag or code line, blank lines and comments skipped, and on the lines it goes on
-over. The linter reports a rule name it doesn't know:
+A comment silences rules on the next tag or code line, blank lines and comments skipped, on the lines it goes on
+over, and on the comments in between (`/# locals:`), or to the end when only comments follow. What follows ` -- `
+is the reason, for whoever reads the template, and LineLength lets it run long:
 
 ```slim
-/ super-slim:disable ButtonType, InlineStyles
+/ super-slim:disable ButtonType, InlineStyles -- the dialog's own script styles and submits it
 button style="all: unset" Close
 ```
+
+The linter reports a comment that silences nothing: no rule name or one it doesn't know, no line after it, or a rule that
+finds nothing on that line, typically once the template is fixed, where the comment would hide the next real
+offense. A rule turned off, or that `include:` and `exclude:` keep away from the template, is not reported: it may
+be turned back on.
 
 The `bootstrap5` preset lists the classes and data attributes that Bootstrap 5.3 renamed, including the ones with
 breakpoints such as `text-md-right`. Its data attributes are only those of Bootstrap's own components
