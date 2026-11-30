@@ -236,6 +236,7 @@ module SuperSlim
         code_index_from[index] = document.lines[structure_linenos[index] - 1].match?(Parser::CODE_COMMENT) ? code_index_from[index + 1] : index
       end
       known_rule_names = Rules.all.map(&:rule_name)
+      end_lineno = source.lines.size + 1
       structure_linenos.each_with_index do |lineno, index|
         next unless (directive = document.lines[lineno - 1].match(DISABLE_DIRECTIVE))
 
@@ -248,7 +249,7 @@ module SuperSlim
         next offenses << Offense.new(document.path, lineno, "Directive", "No line follows to silence") unless (first_lineno = structure_linenos[index + 1])
 
         target_index = code_index_from[index + 1]
-        next_lineno = (structure_linenos[target_index + 1] if target_index) || (source.lines.size + 1)
+        next_lineno = (structure_linenos[target_index + 1] if target_index) || end_lineno
         directives << DisableDirective.new(lineno, rule_names & known_rule_names, first_lineno...next_lineno)
       end
       [directives, offenses]
