@@ -278,6 +278,23 @@ class CLITest < Minitest::Test
     end
   end
 
+  def test_an_unknown_option_or_an_unreadable_configuration_stays_out_of_github_commands
+    in_templates("p Hello\n") do |directory|
+      status, _, errors = run_cli_with_errors("lint", "--x\n::stop-commands::token")
+
+      assert_equal SuperSlim::CLI::EX_USAGE, status
+      assert_equal "Unknown option --x\\n::stop-commands::token", errors.lines(chomp: true).first
+      refute(errors.lines.any? { _1.start_with?("::") }, errors)
+
+      Dir.mkdir(File.join(directory, ".super-slim.yml"))
+      status, _, errors = run_cli_with_errors("lint", ".")
+
+      assert_equal SuperSlim::CLI::EX_USAGE, status
+      assert_equal 1, errors.lines.size, errors
+      assert_includes errors, ".super-slim.yml"
+    end
+  end
+
   def test_a_preset_table_and_a_line_length_left_empty_are_no_error
     in_templates("p Hello\n") do |directory|
       File.write(File.join(directory, ".super-slim.yml"), "linters:\n  DeprecatedAttributes:\n    preset: bootstrap5\n    attributes:\nformat:\n  max_line_length:\n")

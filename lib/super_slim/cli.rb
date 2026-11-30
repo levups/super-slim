@@ -44,7 +44,7 @@ module SuperSlim
 
       begin
         configuration = Linter.configuration
-      rescue Error, Psych::Exception => exception
+      rescue Error, Psych::Exception, SystemCallError => exception
         return warn(printable(exception.message)) || EX_USAGE
       end
       SuperSlim.tailwind_classes = configuration["tailwind_classes"] if configuration.key?("tailwind_classes")
