@@ -65,6 +65,14 @@ module SuperSlim
           end
         end
 
+        JAVASCRIPT_TYPES = ["", "module", "importmap", "text/javascript", "application/javascript"].freeze
+
+        # A `script` without `type`, or of a type browsers run: not a template or JSON data.
+        def javascript_type?(tag)
+          type = tag.attributes.find { _1.respond_to?(:name) && _1.name == "type" } or return true
+          (value = literal_value(type)).nil? || JAVASCRIPT_TYPES.include?(value.strip.downcase)
+        end
+
         def splat?(tag)
           tag.attributes.any? { _1.is_a?(AST::Splat) }
         end
@@ -603,7 +611,7 @@ module SuperSlim
 
       class InlineEventHandlers < Rule
         DEFAULTS = {enabled: false}.freeze
-        HANDLER = /\Aon[a-z]+\z/
+        HANDLER = /\Aon[a-z]+\z/i
 
         def offenses(document, _source)
           enum_for(:each_tag, document).flat_map do |tag,|
@@ -633,11 +641,10 @@ module SuperSlim
           when AST::Control then code_reason(node.code)
           when AST::Tag then node.attributes.flat_map { attribute_reasons(_1) }
           when AST::InlineHtml then text_reasons(node.text)
-          # The text of a `ruby:` block is code, read whole with the block. In a `javascript:` block, `\#{{}}` around
+          # The text of a `ruby:` block is code, read whole with the block. In a script, `\#{{}}` around
           # `to_json` is what UnsafeScriptInterpolation asks for.
           when AST::Text
-            parent = ancestors.last
-            ruby_block?(parent) ? [] : text_reasons(node.text, script: parent.is_a?(AST::Embedded) && parent.engine == "javascript")
+            ruby_block?(ancestors.last) ? [] : text_reasons(node.text, script: ancestors.inside_script)
           when AST::Embedded
             [*node.attributes.flat_map { attribute_reasons(_1) }, *(code_reason(ruby_block_code(node)) if ruby_block?(node))]
           else []
@@ -673,11 +680,12 @@ module SuperSlim
       # After Herb's erb-no-unsafe-js-attribute. The browser decodes an attribute's entities before it runs it as
       # JavaScript: HTML escaping turns a quote into `&#39;`, which comes back as a quote that ends the string.
       class UnsafeJavaScriptAttribute < Rule
-        HANDLER = /\Aon[a-z]+\z/
+        HANDLER = /\Aon[a-z]+\z/i
         URL_ATTRIBUTES = %w[href src action formaction].freeze
         JAVASCRIPT_URL = /\A\s*javascript:/i
         # Ruby that comes out as a JavaScript value: JSON, an escaped string, a number, or a string literal.
-        SAFE_CODE = /(?:\.to_json|\.to_i|\.to_f)\s*\z|\A\s*(?:json_escape|escape_javascript|j)[ (]|\A\s*(?:\d+|(["'])[^"'#\\]*\1)\s*\z/
+        # json_escape and escape_javascript keep a value inside a string, not outside one: they don't count.
+        SAFE_CODE = /(?:\.to_json|\.to_i|\.to_f)\s*\z|\A\s*(?:\d+|true|false|nil|(["'])[^"'#\\]*\1)\s*\z/
 
         def offenses(document, _source)
           enum_for(:each_tag, document).flat_map do |tag,|
@@ -712,8 +720,9 @@ module SuperSlim
       # `&quot;` and `&#39;` into JavaScript strings, and lets Ruby outside quotes through as code.
       class UnsafeScriptInterpolation < Rule
         DEFAULTS = {enabled: false}.freeze
-        # Rails' to_json escapes <, > and &, so that a value cannot close the script.
-        SAFE_RAW_CODE = /\.to_json\s*\z|\A\s*(?:json_escape|escape_javascript|j)[ (]/
+        # Rails' to_json escapes <, > and &, so that a value cannot close the script. json_escape and escape_javascript
+        # keep a value inside a string, not outside one.
+        SAFE_RAW_CODE = /\.to_json\s*\z|\A\s*json_escape\(.*\.to_json\)\s*\z/m
         NUMBER_CODE = /\.to_[if]\s*\z|\A\s*\d+\s*\z/
 
         def offenses(document, _source)
@@ -733,7 +742,7 @@ module SuperSlim
         private
 
         def script?(node)
-          (node.is_a?(AST::Embedded) && node.engine == "javascript") || (node.is_a?(AST::Tag) && node.name == "script")
+          (node.is_a?(AST::Embedded) && node.engine == "javascript") || (node.is_a?(AST::Tag) && node.name == "script" && javascript_type?(node))
         end
 
         # The texts of the script with their lines: each line of a block follows a newline.
@@ -766,7 +775,6 @@ module SuperSlim
       # Policy allows scripts by nonce.
       class ScriptNonce < Rule
         DEFAULTS = {enabled: false}.freeze
-        JAVASCRIPT_TYPES = ["", "module", "importmap", "text/javascript", "application/javascript"].freeze
         SCRIPT_HELPER = /\A\s*(javascript_tag|javascript_include_tag)\b/
 
         def offenses(document, _source)
@@ -789,13 +797,20 @@ module SuperSlim
           end
         end
 
-        def javascript_type?(tag)
-          type = tag.attributes.find { _1.respond_to?(:name) && _1.name == "type" } or return true
-          (value = literal_value(type)).nil? || JAVASCRIPT_TYPES.include?(value.strip.downcase)
-        end
+        # `nonce=true` renders an empty nonce, which matches no policy.
+        EMPTY_CODES = %w[true false nil].freeze
 
         def nonce?(node)
-          node.attributes.any? { _1.is_a?(AST::Splat) || (_1.respond_to?(:name) && _1.name == "nonce") }
+          node.attributes.any? do |attribute|
+            next true if attribute.is_a?(AST::Splat)
+            next false unless attribute.respond_to?(:name) && attribute.name == "nonce"
+
+            case attribute
+            when AST::CodeAttribute then !EMPTY_CODES.include?(attribute.code.strip)
+            when AST::BooleanAttribute then false
+            else literal_value(attribute) != ""
+            end
+          end
         end
       end
 
