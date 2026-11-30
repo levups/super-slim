@@ -40,12 +40,12 @@ module SuperSlim
         return warn("--format takes one of #{OUTPUT_FORMATS.join(", ")}", USAGE) || EX_USAGE if output_format == false
       end
       unknown_option = (arguments.grep(/\A-/) - OPTIONS_BY_COMMAND.fetch(command, [])).first
-      return warn("Unknown option #{unknown_option}", USAGE) || EX_USAGE if unknown_option
+      return warn(printable("Unknown option #{unknown_option}"), USAGE) || EX_USAGE if unknown_option
 
       begin
         configuration = Linter.configuration
       rescue Error, Psych::Exception => exception
-        return warn(exception.message) || EX_USAGE
+        return warn(printable(exception.message)) || EX_USAGE
       end
       SuperSlim.tailwind_classes = configuration["tailwind_classes"] if configuration.key?("tailwind_classes")
       case command
@@ -84,7 +84,7 @@ module SuperSlim
       begin
         linter = Linter.new(configuration.fetch("linters", {}))
       rescue Error => exception
-        return warn(exception.message) || EX_USAGE
+        return warn(printable(exception.message)) || EX_USAGE
       end
       offenses = Parallel.map(templates(paths)) do |path|
         linter.call(path, File.read(path))

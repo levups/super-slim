@@ -261,6 +261,23 @@ class CLITest < Minitest::Test
     end
   end
 
+  def test_a_configuration_error_keeps_the_names_it_quotes_out_of_github_commands
+    {
+      "linters:\n  \"Rule\\n::stop-commands::token\":\n    enabled: true\n" => "`Rule\\n::stop-commands::token` is not a rule",
+      "\"##[stop-commands]token\": true\n" => "`#\\x23[stop-commands]token` is not a setting",
+      "linters:\n  DeprecatedClasses:\n    preset: \"x\\n::stop-commands::token\"\n" => "unknown preset `x\\n::stop-commands::token`"
+    }.each do |configuration, message|
+      in_templates("p Hello\n") do |directory|
+        File.write(File.join(directory, ".super-slim.yml"), configuration)
+        status, stdout, stderr = run_cli_with_errors("lint", ".")
+
+        assert_equal [SuperSlim::CLI::EX_USAGE, ""], [status, stdout]
+        assert_includes stderr, message
+        assert_equal 1, stderr.lines.size, stderr
+      end
+    end
+  end
+
   def test_a_preset_table_and_a_line_length_left_empty_are_no_error
     in_templates("p Hello\n") do |directory|
       File.write(File.join(directory, ".super-slim.yml"), "linters:\n  DeprecatedAttributes:\n    preset: bootstrap5\n    attributes:\nformat:\n  max_line_length:\n")
