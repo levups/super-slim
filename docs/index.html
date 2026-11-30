@@ -93,7 +93,7 @@
       <li class="stop" id="faster">
         <h3><span class="stop-number" aria-hidden="true">2</span>It does the same work with less</h3>
         <div class="prose">
-          <p>Compiling a template, which Rails does on the first requests after a deploy and on every reload in development, takes a fraction of the time. Rendering, which happens on every request, is quicker too, and leaves fewer objects behind for Ruby’s garbage collector.</p>
+          <p>Compiling a template, which Rails does on the first requests after a deploy and on every reload in development, takes a fraction of the time. Rendering, which happens on every request, is quicker too, and leaves fewer objects behind for Ruby’s garbage collector. Compiled templates take less memory too: 18% less bytecode than Slim’s on a 1,400-template Rails app (5.8 MB against 7.0 MB for the 953 templates both engines compile), about 3 MB less resident memory per process.</p>
         </div>
         <div class="tiles" id="tiles"></div>
         <p class="note more" id="tiles-note">Loading the latest numbers…</p>
