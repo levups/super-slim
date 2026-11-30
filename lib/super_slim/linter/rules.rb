@@ -17,11 +17,12 @@ module SuperSlim
       class Rule
         DEFAULTS = {enabled: true}.freeze
         GLOB_FLAGS = File::FNM_PATHNAME | File::FNM_EXTGLOB | File::FNM_DOTMATCH
-        # The `:` or `=` of a `coding:` comment on the first line, which Prism reads as the source's encoding.
-        MAGIC_ENCODING = /\A[ \t]*#[^\n]*?coding[ \t]*\K[:=]/i
+        # 2026-11: for Prism 0.19 (Ruby 3.3), which has no `encoding: false`: each `:` or `=` after `coding` in a comment
+        # on the first line, which Prism reads as the source's encoding.
+        MAGIC_ENCODING = /(?:\A[ \t]*#|(?!\A)\G)[^\n]*?coding[ \t\v\f\r]*\K[:=]/i
+        # Tried rather than read from the version: Prism 0.19's FFI backend takes the option and ignores it.
         IGNORES_MAGIC_ENCODING = begin
-          Prism.parse("", encoding: false)
-          true
+          Prism.parse("# encoding: us-ascii\nCafé", encoding: false).value.slice.encoding == Encoding::UTF_8
         rescue TypeError
           false
         end
@@ -140,7 +141,7 @@ module SuperSlim
         # Prism reads a `- if` or `- each do` line without its `end`, as it reads code with errors: the tree it gives
         # holds the calls written.
         def each_prism_node(code_or_node)
-          stack = [code_or_node.is_a?(String) ? parse_as_utf8(code_or_node).value : code_or_node]
+          stack = [code_or_node.is_a?(String) ? prism_as_utf8(:parse, code_or_node).value : code_or_node]
           until stack.empty?
             node = stack.pop
             yield node
@@ -150,12 +151,12 @@ module SuperSlim
 
         # `# encoding: us-ascii` on the first line of a `ruby:` block makes Prism read the code in that encoding and
         # split a name like `Café` in two. Slim compiles the block into the template, where Ruby reads it as UTF-8:
-        # Prism is told to as well.
-        def parse_as_utf8(code)
-          return Prism.parse(code, encoding: false) if IGNORES_MAGIC_ENCODING
+        # Prism is told to as well. `method` is `:parse` or `:lex`.
+        def prism_as_utf8(method, code)
+          return Prism.public_send(method, code, encoding: false) if IGNORES_MAGIC_ENCODING
 
           # 2026-11: Prism 0.19 (Ruby 3.3) has no `encoding: false`: the comment's `:` is blunted, offsets kept.
-          Prism.parse(code.match?(MAGIC_ENCODING) ? code.sub(MAGIC_ENCODING, " ") : code)
+          Prism.public_send(method, code.match?(MAGIC_ENCODING) ? code.gsub(MAGIC_ENCODING, " ") : code)
         end
       end
 
@@ -368,7 +369,7 @@ module SuperSlim
           variable_by_line = {}
           return variable_by_line unless code.include?("@")
 
-          Prism.lex(code).value.each do |token,|
+          prism_as_utf8(:lex, code).value.each do |token,|
             # An `@` that no name follows is lexed as one too: `@<%= name %>` in a generator's template.
             next unless token.type == :INSTANCE_VARIABLE && token.value != "@"
 

@@ -469,13 +469,16 @@ class LinterTest < Minitest::Test
     messages = linter.call("show.html.slim", source).map { _1.message.split(" quer").first }
     assert_equal ["`Post::Comment.count`", "`::Post::Comment.where`", "`where`", "`self::Comment.where`"], messages
 
-    ["# encoding: us-ascii", "# encoding: euc-jp", "# encoding : us-ascii", "#\t-*- coding : euc-jp -*-"].each do |comment|
+    ["# encoding: us-ascii", "# encoding: euc-jp", "# encoding : us-ascii", "#\t-*- coding : euc-jp -*-", "# coding\v: us-ascii",
+      "# -*- coding: utf-8; coding: us-ascii -*-"].each do |comment|
       source = "ruby:\n  #{comment}\n  x = Café::Été.count\n  y = Café.where(a: 1)\n"
       messages = linter.call("show.html.slim", source).map { _1.message.split(" quer").first }
       assert_equal ["`Café::Été.count`", "`Café.where`"], messages, comment
     end
     vim = "ruby:\n  # vim: set fileencoding=us-ascii :\n  x = Café.count\n"
     assert_equal ["`Café.count`"], linter.call("show.html.slim", vim).map { _1.message.split(" quer").first }
+    variable = "ruby:\n  # encoding: euc-jp\n  x = @café\n"
+    assert_equal ["Pass `@café` to the partial as a local"], SuperSlim::Linter.new.call("cafés/_card.html.slim", variable).map(&:message)
   end
 
   def test_conditionals_rubocop_would_rewrite
