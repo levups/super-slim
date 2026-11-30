@@ -90,9 +90,16 @@ function renderHome(benchmarks) {
   }
   const corpusCount = benchmarks.corpora.length;
   // rake bench writes at most two: the app given in SUPER_SLIM_CORPUS and the open-source one.
-  const compileSource = corpusCount > 1 ? "the slower of the two corpora on the benchmarks page"
+  const compileSource = corpusCount > 1 ? "the corpus of the benchmarks page where SuperSlim gains least"
     : corpusCount === 1 ? "the corpus on the benchmarks page" : "the one-page benchmark";
   fill("#tiles-note", `${measuredOn(benchmarks)} Compilation is ${compileSource}.`);
+}
+
+// Hides a section of the benchmarks page and its entry in the page's contents.
+function hideSection(id, hidden) {
+  document.getElementById(id).hidden = hidden;
+  const entry = document.querySelector(`a[href="#${id}"]`)?.closest("li");
+  if (entry) entry.hidden = hidden;
 }
 
 function renderBenchmarks(benchmarks) {
@@ -114,6 +121,9 @@ function renderBenchmarks(benchmarks) {
   }
 
   const tools = benchmarks.tools;
+  // A run without a corpus, or without corpus/cache, leaves these sections with nothing but their notes.
+  hideSection("apps", !benchmarks.corpora.length);
+  hideSection("tooling", !tools);
   if (!tools) return;
   const rowsFor = (key) => tools.commands.map((command) => ({ name: command.name.replace(/ \d[\d.]*$/, ""), label: command.name, value: command[key] }));
   document.getElementById("tools").append(
@@ -124,9 +134,16 @@ function renderBenchmarks(benchmarks) {
   fill("#tools-note", `super-slim splits the templates between ${tools.processors} processes, one per core; slim-lint uses one. CPU time adds up every process, so it compares the work itself. slim-lint runs without its RuboCop linter, which SuperSlim has no equivalent of. Median of 3 runs.`);
 }
 
+// A failed download and a rendering bug say different things, and both reach the console.
 fetch("benchmarks.json").then((response) => response.json()).then((benchmarks) => {
-  renderHome(benchmarks);
-  if (document.getElementById("charts")) renderBenchmarks(benchmarks);
-}).catch(() => {
+  try {
+    renderHome(benchmarks);
+    if (document.getElementById("charts")) renderBenchmarks(benchmarks);
+  } catch (error) {
+    console.error(error);
+    fill("#bench-note, #tiles-note", "The benchmark numbers could not be shown: see docs/benchmarks.json in the repository.");
+  }
+}, (error) => {
+  console.error(error);
   fill("#bench-note, #tiles-note", "The benchmark numbers could not be loaded: see docs/benchmarks.json in the repository.");
 });
