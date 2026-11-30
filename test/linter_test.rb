@@ -191,6 +191,7 @@ class LinterTest < Minitest::Test
       p = Post::STATES.where(large: true)
       p = FAQ.all.size
       p = RSVP.count + ::RSVP.count
+      p = Admin::FAQ.count
       ruby:
         state = Post:: # the first one
           STATES.first
@@ -199,6 +200,7 @@ class LinterTest < Minitest::Test
     assert_equal ["1: `where`, `exists?`", "2: `where`", "4: `Tag.order`", "10: `Admin::Post.last`", "11: `Post.find`", "12: `Post.count`",
       "13: `Post.where`", "19: `where`", "20: `FAQ.all`", "21: `RSVP.count`, `::RSVP.count`"], messages
     assert_empty SuperSlim::Linter.new.call("show.html.slim", source)
+    assert_equal ["DatabaseQueries"], linter.call("show.html.slim", "p = Post::.count\n").map(&:rule)
   end
 
   def test_conditionals_rubocop_would_rewrite

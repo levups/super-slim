@@ -745,8 +745,8 @@ module SuperSlim
             name = receiver.name.to_s
             !CAPITALS.match?(name) || !name.include?("_")
           when Prism::ConstantPathNode
-            # Prism 0.19 has no ConstantPathNode#name
-            name = (receiver.respond_to?(:name) ? receiver.name : receiver.child.name).to_s
+            # 2026-11: Prism 0.19 (Ruby 3.3) has no ConstantPathNode#name, and its child is a MissingNode in `Post::.count`.
+            name = (receiver.respond_to?(:name) ? receiver.name : (receiver.child.name if receiver.child.is_a?(Prism::ConstantReadNode))).to_s
             !CAPITALS.match?(name) || (receiver.parent.nil? && !name.include?("_"))
           else
             false
