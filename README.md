@@ -235,8 +235,9 @@ for a step that reads them; `--format github` prints only the annotations.
 `super-slim lint --stdin PATH` lints the template on stdin as if it were saved at PATH: its name in the report, and
 the rules that `include:` and `exclude:` apply to it.
 
-The linter reads its settings from `.super-slim.yml`, in the directory you run it from. Its rules come from other
-linters, so most will look familiar:
+The linter reads its settings from the nearest `.super-slim.yml`, in the directory you run it from or the closest
+one above it, up to the root of the repository; `--config PATH` (or `-c PATH`) names another file, for `format`
+too. Its rules come from other linters, so most will look familiar:
 
 | Rule | Comes from | Default |
 |---|---|---|

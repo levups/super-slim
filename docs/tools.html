@@ -91,7 +91,7 @@ super-slim format <span class="nt">--check</span> <span class="o">[</span>PATHâ€
   <section id="configuration" aria-labelledby="configuration-title">
     <h2 id="configuration-title">Configuration</h2>
     <div class="prose">
-      <p>Both commands read <code>.super-slim.yml</code> from the current directory. Every key is optional:</p>
+      <p>Both commands read the nearest <code>.super-slim.yml</code>: in the current directory, or the closest one above it up to the root of the repository, so they find the app&rsquo;s from <code>app/views</code>, an engine or an editor. <code>--config PATH</code> (or <code>-c PATH</code>) names another file. Every key is optional:</p>
 <pre><code class="language-yaml"><span class="na">tailwind_classes</span><span class="pi">:</span> <span class="kc">true</span>     <span class="c1"># read templates the way the app compiles them</span>
 
 <span class="na">format</span><span class="pi">:</span>

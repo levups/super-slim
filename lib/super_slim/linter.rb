@@ -1,6 +1,7 @@
 # frozen_string_literal: true
 # shareable_constant_value: experimental_everything
 
+require "pathname"
 require "yaml"
 require_relative "../super_slim"
 
@@ -98,41 +99,74 @@ module SuperSlim
       Array => ["a list", [Array]]
     }.freeze
 
-    def self.load(directory = Dir.pwd)
-      new(configuration(directory).fetch("linters", {}), directory)
+    # include: and exclude: globs match paths relative to the directory of the configuration file, `directory` without one.
+    def self.load(directory = Dir.pwd, path: configuration_path(directory))
+      new(configuration(directory, path:).fetch("linters", {}), path ? File.dirname(File.expand_path(path)) : directory)
     end
 
-    def self.configuration(directory = Dir.pwd)
-      path = File.join(directory, CONFIG_FILE)
-      configuration = File.exist?(path) ? YAML.safe_load_file(path) || {} : {}
-      check_configuration(configuration)
-      configuration
+    # The nearest .super-slim.yml from `directory` up to the root of its repository (the first directory holding a
+    # .git), or of the file system outside one: run from app/views, an engine or an editor, it still finds the app's.
+    def self.configuration_path(directory = Dir.pwd)
+      directory = File.expand_path(directory)
+      loop do
+        path = File.join(directory, CONFIG_FILE)
+        return path if File.exist?(path)
+        return if File.exist?(File.join(directory, ".git"))
+
+        parent = File.dirname(directory)
+        return if parent == directory
+
+        directory = parent
+      end
     end
+
+    # `path` names the file the errors quote: as given, or relative to the current directory once found.
+    def self.configuration(directory = Dir.pwd, path: configuration_path(directory))
+      return check_configuration({}) unless path
+
+      name = File.absolute_path?(path) ? relative_to_current_directory(path) : path
+      begin
+        configuration = YAML.safe_load_file(path) || {}
+      rescue Psych::Exception => exception
+        raise Error, "#{name}: #{exception.message.sub(/\A\(#{Regexp.escape(path)}\): /, "")}"
+      end
+      check_configuration(configuration, name)
+    end
+
+    def self.relative_to_current_directory(path)
+      Pathname.new(path).relative_path_from(Dir.pwd).to_s
+    rescue ArgumentError # another drive, on Windows
+      path
+    end
+    private_class_method :relative_to_current_directory
 
     # A value of the wrong shape would fail later, inside a rule or the formatter, on every template and with an error
     # naming none of this file: `max: "120"` compares a number with text.
-    def self.check_configuration(configuration)
-      raise Error, "#{CONFIG_FILE}: expected a mapping of settings" unless configuration.is_a?(Hash)
+    def self.check_configuration(configuration, name = CONFIG_FILE)
+      raise Error, "expected a mapping of settings" unless configuration.is_a?(Hash)
 
       check_names(configuration.keys, SETTINGS, "a setting")
       %w[linters format fmt].each do |key|
-        raise Error, "#{CONFIG_FILE}: `#{key}` must be a mapping" unless configuration.fetch(key, {}).is_a?(Hash)
+        raise Error, "`#{key}` must be a mapping" unless configuration.fetch(key, {}).is_a?(Hash)
       end
-      raise Error, "#{CONFIG_FILE}: `tailwind_classes` must be true or false" unless [true, false, nil].include?(configuration["tailwind_classes"])
+      raise Error, "`tailwind_classes` must be true or false" unless [true, false, nil].include?(configuration["tailwind_classes"])
 
       configuration.fetch("linters", {}).each { |rule_name, options| check_rule_options(rule_name, options) }
       configuration.slice("format", "fmt").each { |key, options| check_format_options(key, options) }
+      configuration
+    rescue Error => exception
+      raise Error, "#{name}: #{exception.message}"
     end
 
     def self.check_rule_options(rule_name, options)
-      raise Error, "#{CONFIG_FILE}: `linters: #{rule_name}` must be a mapping of options" unless options.is_a?(Hash)
+      raise Error, "`linters: #{rule_name}` must be a mapping of options" unless options.is_a?(Hash)
 
       GLOB_OPTIONS.each do |key|
         globs = Array(options[key])
-        raise Error, "#{CONFIG_FILE}: `#{rule_name}: #{key}` must be a list of globs" unless globs.all?(String)
+        raise Error, "`#{rule_name}: #{key}` must be a list of globs" unless globs.all?(String)
       end
       rule_class = Rules.all.find { _1.rule_name == rule_name }
-      raise Error, "#{CONFIG_FILE}: `#{rule_name}` is not a rule of super-slim lint" unless rule_class
+      raise Error, "`#{rule_name}` is not a rule of super-slim lint" unless rule_class
 
       preset_option = (PRESETS.any? { |_preset, options_by_rule| options_by_rule.key?(rule_name) }) ? ["preset"] : []
       check_names(options.keys, rule_class::DEFAULTS.keys.map(&:to_s) + GLOB_OPTIONS + preset_option, "an option of #{rule_name}")
@@ -140,7 +174,7 @@ module SuperSlim
         next unless options.key?(key.to_s)
 
         kind, classes = VALUE_KIND_BY_DEFAULT_CLASS.fetch(default.class)
-        raise Error, "#{CONFIG_FILE}: `#{rule_name}: #{key}` must be #{kind}" unless classes.any? { options[key.to_s].is_a?(_1) }
+        raise Error, "`#{rule_name}: #{key}` must be #{kind}" unless classes.any? { options[key.to_s].is_a?(_1) }
       end
     end
     private_class_method :check_rule_options
@@ -149,12 +183,12 @@ module SuperSlim
       check_names(options.keys, FORMAT_SETTINGS, "a setting of `#{key}`")
       max_line_length = options["max_line_length"]
       wraps_nothing_or_at_a_length = max_line_length.nil? || (max_line_length.is_a?(Integer) && max_line_length.positive?)
-      raise Error, "#{CONFIG_FILE}: `#{key}: max_line_length` must be a whole number above 0" unless wraps_nothing_or_at_a_length
+      raise Error, "`#{key}: max_line_length` must be a whole number above 0" unless wraps_nothing_or_at_a_length
 
       delimiters = Formatter::LineWrapper::OPENING_BY_ATTRIBUTE_DELIMITERS.keys
       return if !options.key?("attribute_delimiters") || delimiters.include?(options["attribute_delimiters"])
 
-      raise Error, "#{CONFIG_FILE}: `#{key}: attribute_delimiters` must be one of #{delimiters.join(", ")}"
+      raise Error, "`#{key}: attribute_delimiters` must be one of #{delimiters.join(", ")}"
     end
     private_class_method :check_format_options
 
@@ -162,7 +196,7 @@ module SuperSlim
     def self.check_names(names, known_names, kind)
       unknown_name = (names - known_names).first or return
 
-      raise Error, "#{CONFIG_FILE}: `#{unknown_name}` is not #{kind}, use one of: #{known_names.join(", ")}"
+      raise Error, "`#{unknown_name}` is not #{kind}, use one of: #{known_names.join(", ")}"
     end
     private_class_method :check_names
 
@@ -183,7 +217,7 @@ module SuperSlim
       lines = Parser.split_lines(source)
       document = Document.new(path:, lines:, nodes:, outline: parser.outline, line_by_node: parser.line_by_node,
         visits:, tag_visits: visits.select { |node,| node.is_a?(AST::Tag) })
-      relative_path = File.absolute_path(path).delete_prefix(@root)
+      relative_path = relative_path(path)
       rules = @rules.select { _1.applies_to?(relative_path) }
       offenses = rules.flat_map { _1.offenses(document, source) }
       directives, directive_offenses = disable_directives(document, source)
@@ -207,6 +241,20 @@ module SuperSlim
     end
 
     private
+
+    # A template outside the configuration's directory, under --config config/super-slim.yml, is `../app/…`. By hand:
+    # Pathname#relative_path_from reads a constant no Ractor but the main one can.
+    def relative_path(path)
+      absolute_path = File.absolute_path(path)
+      return absolute_path.delete_prefix(@root) if absolute_path.start_with?(@root)
+
+      root_parts = @root.split(File::SEPARATOR)
+      path_parts = absolute_path.split(File::SEPARATOR)
+      return absolute_path unless root_parts.first == path_parts.first # another drive, on Windows
+
+      shared = root_parts.zip(path_parts).take_while { |root_part, path_part| root_part == path_part }.size
+      File.join(*[".."] * (root_parts.size - shared), *path_parts.drop(shared))
+    end
 
     BYTE_ORDER_MARK = "\xEF\xBB\xBF".b
 

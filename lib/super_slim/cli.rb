@@ -13,6 +13,7 @@ module SuperSlim
              super-slim format [--check] [PATH…]                   rewrite templates in their canonical layout (alias: fmt)
              super-slim version
       With --stdin PATH in place of paths, lint and format read one template from stdin, PATH naming it.
+      Both read the nearest .super-slim.yml from the current directory up, or the file --config PATH names.
     TEXT
     SKIPPED_DIRECTORIES = %r{(\A|/)(\.git|node_modules|tmp|vendor)/}
     EX_USAGE = 64
@@ -20,6 +21,7 @@ module SuperSlim
     OPTIONS_BY_COMMAND = {"format" => ["--check"], "fmt" => ["--check"]}.freeze
     OUTPUT_FORMATS = %w[text json github].freeze
     STDIN_COMMANDS = %w[lint format fmt].freeze
+    CONFIG_OPTIONS = %w[--config -c].freeze
     # File names and template text reach the terminal and CI logs, where escapes and a `::` line are commands.
     CONTROL_CHARACTER = /[\x00-\x08\x0a-\x1f\x7f]/
     # What a GitHub workflow command reads as the end of its message, or of one of its properties.
@@ -55,6 +57,9 @@ module SuperSlim
         return warn("--format takes one of #{OUTPUT_FORMATS.join(", ")}", USAGE) || EX_USAGE if output_format == false
       end
       if STDIN_COMMANDS.include?(command)
+        config_path, arguments = extract_config_path(arguments)
+        return warn("--config takes the path of a configuration file", USAGE) || EX_USAGE if config_path == false
+
         stdin_path, arguments = extract_stdin_path(arguments)
         return warn("--stdin takes the path of the template, and no other path", USAGE) || EX_USAGE if stdin_path == false
       end
@@ -62,10 +67,13 @@ module SuperSlim
       return warn(printable("Unknown option #{unknown_option}"), USAGE) || EX_USAGE if unknown_option
 
       begin
-        configuration = Linter.configuration
+        config_path ||= Linter.configuration_path
+        configuration = Linter.configuration(path: config_path)
       rescue Error, Psych::Exception, SystemCallError => exception
         return warn(printable(exception.message)) || EX_USAGE
       end
+      # include: and exclude: match paths from the directory of the configuration file.
+      @root = config_path ? File.dirname(File.expand_path(config_path)) : Dir.pwd
       SuperSlim.tailwind_classes = configuration["tailwind_classes"] if configuration.key?("tailwind_classes")
       case command
       when "lint" then lint(arguments, configuration, output_format ? [output_format] : default_output_formats, stdin_path)
@@ -90,6 +98,28 @@ module SuperSlim
         output_format = value
       end
       [output_format, remaining]
+    end
+
+    # `--config PATH`, `--config=PATH` or `-c PATH`, the last one winning: PATH, nil without the option, false when
+    # PATH is missing or empty; then the other arguments. `--config=` takes a PATH that starts with a dash.
+    def extract_config_path(arguments)
+      config_path = nil
+      remaining = []
+      arguments = arguments.dup
+      while (argument = arguments.shift)
+        if argument.start_with?("--config=")
+          value = argument.delete_prefix("--config=")
+        elsif CONFIG_OPTIONS.include?(argument)
+          value = arguments.shift
+          value = nil if value&.start_with?("-")
+        else
+          next remaining << argument
+        end
+        return [false, remaining] if value.nil? || value.empty?
+
+        config_path = value
+      end
+      [config_path, remaining]
     end
 
     # `--stdin PATH` or `--stdin=PATH`, for an editor's unsaved buffer: PATH, nil without the option, false when PATH
@@ -117,7 +147,7 @@ module SuperSlim
 
     def lint(paths, configuration, output_formats, stdin_path)
       begin
-        linter = Linter.new(configuration.fetch("linters", {}))
+        linter = Linter.new(configuration.fetch("linters", {}), @root)
       rescue Error => exception
         return warn(printable(exception.message)) || EX_USAGE
       end
