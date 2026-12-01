@@ -451,7 +451,7 @@ class LinterTest < Minitest::Test
       p = Post.last! + Post.take! + post.comments.find_sole_by(author:)
     SLIM
     messages = linter.call("show.html.slim", source).map { |offense| "#{offense.lineno}: #{offense.message.split(" quer").first}" }
-    assert_equal ["1: `Post.first!`, `first!`", "2: `average`", "3: `Post.preload`, `Post.eager_load`, `Post.distinct`",
+    assert_equal ["1: `Post.first!`", "2: `average`", "3: `Post.preload`, `Post.eager_load`, `Post.distinct`",
       "4: `Post.take`, `Post::IDS.take`", "5: `Post.sole`", "7: `Post.last!`, `Post.take!`, `find_sole_by`"], messages
   end
 
@@ -470,7 +470,7 @@ class LinterTest < Minitest::Test
     assert_equal ["`Post::Comment.count`", "`::Post::Comment.where`", "`where`", "`self::Comment.where`"], messages
 
     ["# encoding: us-ascii", "# encoding: euc-jp", "# encoding : us-ascii", "#\t-*- coding : euc-jp -*-", "# coding\v: us-ascii",
-      "# -*- coding: utf-8; coding: us-ascii -*-"].each do |comment|
+      "# -*- coding: utf-8; coding: us-ascii -*-", "#!/usr/bin/env ruby\n  # encoding: euc-jp"].each do |comment|
       source = "ruby:\n  #{comment}\n  x = Café::Été.count\n  y = Café.where(a: 1)\n"
       messages = linter.call("show.html.slim", source).map { _1.message.split(" quer").first }
       assert_equal ["`Café::Été.count`", "`Café.where`"], messages, comment

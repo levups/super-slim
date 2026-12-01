@@ -18,9 +18,9 @@ module SuperSlim
         DEFAULTS = {enabled: true}.freeze
         GLOB_FLAGS = File::FNM_PATHNAME | File::FNM_EXTGLOB | File::FNM_DOTMATCH
         # 2026-11: for Prism 0.19 (Ruby 3.3), which has no `encoding: false`: each `:` or `=` after `coding` in a comment
-        # on the first line, which Prism reads as the source's encoding.
-        MAGIC_ENCODING = /(?:\A[ \t]*#|(?!\A)\G)[^\n]*?coding[ \t\v\f\r]*\K[:=]/i
-        # Tried rather than read from the version: Prism 0.19's FFI backend takes the option and ignores it.
+        # on the first line, or the second after a shebang, which Prism reads as the source's encoding.
+        MAGIC_ENCODING = /(?:\A(?:[ \t]*#![^\n]*\n)?[ \t]*#|(?!\A)\G)[^\n]*?coding[ \t\v\f\r]*\K[:=]/i
+        # 2026-11: tried rather than read from the version: Prism 0.19's FFI backend takes the option and ignores it.
         IGNORES_MAGIC_ENCODING = begin
           Prism.parse("# encoding: us-ascii\nCafé", encoding: false).value.slice.encoding == Encoding::UTF_8
         rescue TypeError
@@ -373,7 +373,8 @@ module SuperSlim
             # An `@` that no name follows is lexed as one too: `@<%= name %>` in a generator's template.
             next unless token.type == :INSTANCE_VARIABLE && token.value != "@"
 
-            variable_by_line[token.location.start_line] ||= token.value
+            # 2026-11: as for constant names, a `coding` comment Prism 0.19 still reads leaves the name in its encoding.
+            variable_by_line[token.location.start_line] ||= token.value.dup.force_encoding(Encoding::UTF_8).scrub
           end
           variable_by_line
         end
@@ -1082,10 +1083,10 @@ module SuperSlim
       # Matched by method name: an off-by-default rule, since a few of these also run on arrays.
       class DatabaseQueries < Rule
         DEFAULTS = {enabled: false}.freeze
-        QUERY_METHODS = %i[where find_by find_by! find_sole_by first! last! take! pluck pick average exists? find_each find_in_batches
-          in_batches].to_set.freeze
-        # Called on a constant, these read a model's table: `Tag.order(:name)`.
-        RELATION_METHODS = %i[all order limit includes preload eager_load joins distinct].to_set.freeze
+        QUERY_METHODS = %i[where find_by find_by! find_sole_by pluck pick average exists? find_each find_in_batches in_batches].to_set.freeze
+        # Called on a constant, these read a model's table: `Tag.order(:name)`. `first!` and the like are left alone
+        # elsewhere, as `first` is: on records the controller loaded, they run no query.
+        RELATION_METHODS = %i[all order limit includes preload eager_load joins distinct first! last! take!].to_set.freeze
         # These too, unless the constant holds a value, which arrays and hashes answer as well.
         ENUMERABLE_METHODS = %i[find first last take sole count sum minimum maximum].to_set.freeze
         CAPITALS = /\A\p{Lu}[\p{Lu}\d_]*\z/
@@ -1170,7 +1171,7 @@ module SuperSlim
           elsif constant.child.is_a?(Prism::ConstantReadNode)
             constant.child.name
           end
-          # Prism 0.19 still reads a `coding` comment the blunting misses: templates are UTF-8 all the same.
+          # 2026-11: Prism 0.19 still reads a `coding` comment the blunting misses: templates are UTF-8 all the same.
           name.to_s.dup.force_encoding(Encoding::UTF_8).scrub
         end
       end
