@@ -2,6 +2,17 @@
 
 ## [Unreleased]
 
+## [3.11.0] — 2026-12-01
+
+DatabaseQueries catches the reads it missed, and the linter reads every template as UTF-8.
+
+**New**
+- DatabaseQueries, off by default, reports more reads, so a template it passed may now be reported: `find_sole_by` and `average(:column)` on any receiver; `preload`, `eager_load`, `distinct`, `first!`, `last!` and `take!` on a model; `take` and `sole` on a model, unless the constant holds a value (`Post::IDS.take(3)` passes).
+
+**Fixed**
+- DatabaseQueries names a constant written across lines as code reads it (`Post::Comment.count`, without the line break and comment after `::`), keeps `self::`, and names a call under a namespace read from code (`record.class::Comment.where`) by its method alone.
+- A `coding:` comment on the first line of a `ruby:` block no longer changes how the linter reads the block: Slim compiles it into the template, which is UTF-8. A name like `Café` was split in two before DatabaseQueries read it, and InstanceVariables crashed on `@café`.
+
 ## [3.10.1] — 2026-11-30
 
 DatabaseQueries tells a constant holding a value from a model.
@@ -427,7 +438,8 @@ renders what Slim 5 renders with `format: :html, sort_attrs: false`, byte for by
 - Ruby 3.3 or later, every Ruby still maintained, Rails 8.0 or 8.1 for the railtie, and strscan 3.1.1 or later,
   newer than the one Ruby 3.3 ships.
 
-[Unreleased]: https://github.com/levups/super-slim/compare/v3.10.1...HEAD
+[Unreleased]: https://github.com/levups/super-slim/compare/v3.11.0...HEAD
+[3.11.0]: https://github.com/levups/super-slim/compare/v3.10.1...v3.11.0
 [3.10.1]: https://github.com/levups/super-slim/compare/v3.10.0...v3.10.1
 [3.10.0]: https://github.com/levups/super-slim/compare/v3.9.0...v3.10.0
 [3.9.0]: https://github.com/levups/super-slim/compare/v3.8.2...v3.9.0
