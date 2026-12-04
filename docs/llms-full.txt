@@ -819,7 +819,7 @@ Downloaded templates are never rendered: rendering runs their Ruby. A production
 
 ### Every commit
 
-GitHub Actions runs the suite and Slim’s suites on every maintained Ruby (3.3, 3.4 and 4.0), and ruby-head, the fuzzer with a new seed, and the corpus check; on a pull request, the corpus diff against its base too. It takes under a minute.
+GitHub Actions runs the suite and Slim’s suites on every maintained Ruby (3.3, 3.4 and 4.0), the fuzzer with a new seed, and the corpus check; on a pull request, the corpus diff against its base too. It takes under a minute.
 
 ```sh
 bundle exec rake test

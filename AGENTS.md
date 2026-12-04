@@ -21,7 +21,7 @@ BENCH_LOCK=path/to/.bench.lock bundle exec rake bench            # rewrites docs
 bundle exec rake docs                                            # rewrites the linter rules in docs/tools.html
 ```
 
-CI also runs `ruby-head` and every maintained JRuby line (allowed to fail), and the corpus job.
+CI also runs the corpus job.
 
 ## Traps
 

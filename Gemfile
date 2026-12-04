@@ -10,9 +10,8 @@ group :development, :test do
   gem "benchmark-ips"
   gem "erubi"
   gem "haml"
-  # C extensions JRuby cannot build: the head job's JRuby runs install the rest.
-  gem "herb", platforms: :mri
-  gem "markly", platforms: :mri
+  gem "herb"
+  gem "markly"
   gem "minitest"
   gem "ostruct"
   gem "railties", *@rails
@@ -20,7 +19,7 @@ group :development, :test do
   gem "rubocop-performance", require: false
   gem "standard", require: false
   gem "slim", "5.2.2"
-  gem "stackprof", platforms: :mri
+  gem "stackprof"
   gem "tilt"
 end
 
