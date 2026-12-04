@@ -2,6 +2,9 @@
 
 ## [Unreleased]
 
+**Changed**
+- CI tests CRuby only, every maintained version: JRuby and `ruby-head` left it.
+
 ## [3.11.0] — 2026-12-01
 
 DatabaseQueries catches the reads it missed, and the linter reads every template as UTF-8.
