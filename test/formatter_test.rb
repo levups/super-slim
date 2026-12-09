@@ -31,6 +31,42 @@ class FormatterTest < Minitest::Test
     assert_equal source, SuperSlim::Formatter.call(source)
   end
 
+  # simple_form's generator template: formatted, `= f.input` left `.form-inputs` and the blank line went.
+  def test_leaves_a_generator_template_with_erb_lines_alone
+    source = <<~SLIM
+      = simple_form_for(@<%= singular_table_name %>) do |f|
+        = f.error_notification
+
+        .form-inputs
+      <%- attributes.each do |attribute| -%>
+          = f.<%= attribute.reference? ? :association : :input %> :<%= attribute.name %>
+      <%- end -%>
+
+        .form-actions
+          = f.button :submit
+    SLIM
+
+    assert_equal source, SuperSlim::Formatter.call(source)
+    assert_equal source, SuperSlim::Formatter.new(max_line_length: 40).call(source)
+  end
+
+  def test_leaves_an_erb_template_slim_cannot_read_alone
+    source = "div\n<% if post.published? -%>\n    p Published\n  span Draft\n<% end -%>\n"
+
+    assert_raises(SuperSlim::Error) { SuperSlim::Parser.new.call(source) }
+    assert_equal source, SuperSlim::Formatter.call(source)
+  end
+
+  def test_formats_templates_whose_erb_tags_stay_within_a_line
+    assert_formats %(h1 <%= human_name %>\n= link_to "New <%= human_name %>", <%= new_helper %>\n), %(h1 <%= human_name %>\n=link_to "New <%= human_name %>", <%= new_helper %>\n)
+    assert_formats %(p title="<%= title %>"\n  | Hello\n), %(p title="<%= title %>"\n    | Hello\n)
+  end
+
+  def test_formats_templates_with_erb_lines_in_text_and_embedded_code
+    assert_formats "p\n  |\n    <% if (post) { %>\n    Hello\n", "p\n    |\n      <% if (post) { %>\n      Hello\n"
+    assert_formats "div\n  javascript:\n    <% if (post) { %>\n", "div\n    javascript:\n      <% if (post) { %>\n"
+  end
+
   # Both render their trailing whitespace: stripped, the formatter refused the whole template.
   def test_keeps_trailing_whitespace_of_inline_html_and_of_a_quoted_value_that_goes_on
     assert_formats "p\n  <em>Posts</em>  \n", "p\n    <em>Posts</em>  \n"

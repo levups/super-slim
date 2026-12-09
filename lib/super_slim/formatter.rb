@@ -30,6 +30,7 @@ module SuperSlim
     OUTPUT = /\A(==?)([<>]*)\s*/
     TAG_OUTPUT = /\A\s*(==?)(['<>]*)\s*/
     REDUNDANT_DIV = /\Adiv(?=[.#][\p{Word}-])/
+    ERB_LINE = /^[ \t]*<%/
     LOCALS_HEADER = %r{\A﻿?/#\s*locals:}
     CODE_LINE = /\A(?:-|==?[<>]*) (.+)\z/
     CONTROL_CODE = /\A\s*-\s*(\S.*)/
@@ -109,6 +110,8 @@ module SuperSlim
     # spaces inside them, and the children of an output it moved onto its tag stand one level too deep. Formatted
     # until nothing changes, so that `format --check` passes right after `format`.
     def call(source)
+      return source if erb_template?(source)
+
       formatted = format_once(source)
       return formatted if @line_wrapper.nil? || formatted == source
 
@@ -121,6 +124,26 @@ module SuperSlim
     end
 
     private
+
+    # A generator's template (`lib/templates/slim/scaffold/_form.html.slim`) is ERB that writes Slim: its `<% %>`
+    # lines, which Slim reads as inline HTML, decide what the lines between them become, so no layout of its own
+    # suits it, and it comes back as it is. ERB tags within a line, in text or code, change no layout. A template
+    # Slim can't read is left alone too when a line opens with an ERB tag.
+    def erb_template?(source)
+      return false unless source.include?("<%")
+
+      pending_nodes = Parser.new(tailwind_classes: @tailwind_classes).call(source)
+      until pending_nodes.empty?
+        node = pending_nodes.pop
+        next unless node.is_a?(Struct)
+        return true if node.is_a?(AST::InlineHtml) && node.text.start_with?("<%")
+
+        node.each { pending_nodes.concat(_1) if _1.is_a?(Array) }
+      end
+      false
+    rescue Error
+      source.match?(ERB_LINE)
+    end
 
     # Each pass is checked against the template it reads: one that can't be leaves the pass before it.
     def format_again(formatted)

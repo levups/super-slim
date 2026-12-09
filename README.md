@@ -164,6 +164,10 @@ compares the Ruby code they produce, using [Prism](https://github.com/ruby/prism
 comma or the parentheses of a call may differ. If anything else does, it leaves the file alone and reports it. Text
 blocks move together with their whitespace for the same reason.
 
+A generator's template, such as `lib/templates/slim/scaffold/_form.html.slim`, is ERB that writes Slim. When a line
+of its markup opens with an ERB tag (`<%- attributes.each do |attribute| -%>`), the formatter leaves the file as it is,
+without reporting it, so `--check` passes. ERB tags within a line, in text or Ruby code, don't stop it.
+
 To also wrap long lines, set a maximum length in `.super-slim.yml`:
 
 ```yaml
