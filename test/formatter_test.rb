@@ -123,10 +123,11 @@ class FormatterTest < Minitest::Test
     assert_wraps %(= some_long_helper_name \\\n  "first argument",\n  second\n), %(= some_long_helper_name "first argument", second\n), max_line_length: 40
   end
 
-  def test_leaves_a_line_whole_when_the_code_before_its_arguments_passes_the_limit
-    source = %(p\n  = label(post.created_at).sub("aa", "a").sub("bb", "b").sub("cc", "c")\n)
+  def test_leaves_a_chain_whole_when_its_head_passes_the_limit
+    source = %(p\n  = label(post.created_at).sub("aa", "a").sub("bb", "b").sub("cc", "c")\n- x = post.author(alice).published_posts.where(title: 1, b: 2)\n= post.author(alice).published_posts.where(foo(1, 2))\n)
 
-    assert_wraps source, source, max_line_length: 60
+    assert_wraps source, source, max_line_length: 40
+    assert_wraps %(= link_to_the_edit_page_of_the_post_by_alice(\\\n  post,\n  author)\n), %(= link_to_the_edit_page_of_the_post_by_alice(post, author)\n), max_line_length: 40
   end
 
   def test_spreads_the_only_argument_when_it_is_a_call_or_a_hash
