@@ -86,7 +86,6 @@ module SuperSlim
         statements, opens_block = self.class.parse(@code)
         return unless statements&.size == 1 && (node = spreadable(statements.first))
 
-        @statement = statements.first
         # Set apart from the children of a line that opens a block.
         indent = @indent + (" " * ((@opens_block || opens_block) ? INDENT_WIDTH : 0))
         spread(node, CODE_OFFSET, CODE_OFFSET + @code.bytesize, @head, indent)
@@ -125,28 +124,17 @@ module SuperSlim
         # The last item carries what closes the node: brackets, a block, a method called on the spread array.
         suffixes = items.map { _1.equal?(items.last) ? tail : "," }
         first_lines = item_lines(items.first, head, item_indent, suffixes.first)
-        # A first item that passes the limit after the head goes to a line of its own, after a backslash. A chain
-        # whose head passes the limit with its backslash stays whole: `label(post).sub(\` reads like a mistake.
+        # A first item that passes the limit after the head goes to a line of its own, after a backslash. Code stays
+        # whole when its head passes the limit and its items fit one line: only a backslash would cut it.
         if first_lines.first.size > @max_line_length && !head.strip.empty?
           backslash = head.match?(Parser::OPENING_BRACKET_AT_LINE_END) ? "\\" : " \\"
           head_line = "#{head.rstrip}#{backslash}"
-          return if head_line.size > @max_line_length && call_with_arguments_within?(first, head_end)
+          return if head_line.size > @max_line_length && (item_indent + slice(head_end, last)).size <= @max_line_length
 
           first_lines = [head_line, *item_lines(items.first, item_indent, item_indent, suffixes.first)]
         end
         *lines, last_line = first_lines + items.zip(suffixes).drop(1).flat_map { |item, suffix| item_lines(item, item_indent, item_indent, suffix) }
         lines + closing_lines(last_line, tail, item_indent)
-      end
-
-      # Whether a call with arguments or a block lies whole between the offsets.
-      def call_with_arguments_within?(first, last)
-        nodes = [@statement]
-        while (node = nodes.pop)
-          return true if node.is_a?(Prism::CallNode) && (node.arguments || node.block) && node.location.start_offset >= first && self.class.end_offset(node) <= last
-
-          nodes.concat(node.child_nodes.compact)
-        end
-        false
       end
 
       # What closes the last item goes to the next line after a backslash when the last line would pass the limit.
