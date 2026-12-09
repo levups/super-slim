@@ -1095,10 +1095,11 @@ module SuperSlim
           second third fourth fifth forty_two second_to_last third_to_last].to_set.freeze
         CALCULATIONS = %w[count sum average minimum maximum].to_set.freeze
         # Ruby's and Rails' own classes, whose calls return values: `JSON.parse(json).first`, `I18n.available_locales.count`.
-        NOT_MODELS = %w[ActiveSupport Array CSV Date DateTime Dir ENV ERB File Hash I18n JSON Pathname Rails Range Regexp Set String
-          Thread Time URI YAML].to_set.freeze
-        # An object the class builds is not its table: `Search.new(params).find(id)`, `Cache.instance.find(key)`.
-        CONSTRUCTORS = %i[new instance].to_set.freeze
+        NOT_MODELS = %w[ActionController ActionView ActiveSupport Array CSV Date DateTime Dir ENV ERB File Float Gem Hash I18n Integer
+          JSON Kernel Math Pathname Rails Range Regexp SecureRandom Set String Thread Time URI YAML].to_set.freeze
+        # An object the class builds, or an element it holds, is not its table: `Search.new(params).find(id)`,
+        # `Cache.instance.find(key)`, `Report.call(params).first`, `Post.cache[:ids].first`.
+        NOT_SCOPES = %i[new build instance call []].to_set.freeze
         CAPITALS = /\A\p{Lu}[\p{Lu}\d_]*\z/
 
         def offenses(document, _source)
@@ -1142,23 +1143,22 @@ module SuperSlim
         end
 
         # `Post.published` and the like: the scopes and class methods a model calls by the app's own names, back to
-        # the model. Nil when one of them is reported already (`Post.where(a: 1).count` is one query, `Post.where`):
-        # on a model, any listed name is, so the walk need not call `query` on the chain again.
+        # the model. Nil at a listed name, reported already (`Post.where(a: 1).count` is one query, `Post.where`), and at
+        # a method in capitals (`Nokogiri::HTML(body)`).
         def scoped_model(receiver)
-          model = receiver
-          model = model.receiver while model.is_a?(Prism::CallNode)
-          return unless constant?(model) && !value?(model) && !NOT_MODELS.include?(root_name(model))
-
           scopes = []
-          until receiver.equal?(model)
+          while receiver.is_a?(Prism::CallNode)
             name = receiver.name
-            return if CONSTRUCTORS.include?(name) || RELATION_METHODS.include?(name) || ENUMERABLE_METHODS.include?(name) ||
-              (QUERY_METHODS.include?(name) && query(receiver))
+            return if NOT_SCOPES.include?(name) || QUERY_METHODS.include?(name) || RELATION_METHODS.include?(name) ||
+              ENUMERABLE_METHODS.include?(name) || name.match?(/\A\p{Lu}/)
 
-            scopes << receiver.name
+            scopes << name
             receiver = receiver.receiver
           end
-          [model, scopes.reverse!]
+          # In capitals, a constant followed by calls holds a value: `COUNTRIES.keys.first`.
+          return unless constant?(receiver) && !CAPITALS.match?(constant_name(receiver)) && !NOT_MODELS.include?(root_name(receiver))
+
+          [receiver, scopes.reverse!]
         end
 
         def root_name(constant)
