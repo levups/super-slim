@@ -1083,7 +1083,7 @@ module SuperSlim
       # Matched by method name: an off-by-default rule, since a few of these also run on arrays.
       class DatabaseQueries < Rule
         DEFAULTS = {enabled: false}.freeze
-        QUERY_METHODS = %i[where find_by find_by! find_sole_by pluck pick ids average exists? find_each find_in_batches in_batches
+        QUERY_METHODS = %i[where find_by find_by! find_sole_by pluck pick ids average calculate exists? find_each find_in_batches in_batches
           find_by_sql count_by_sql load_async async_count async_sum async_average async_minimum async_maximum async_pluck
           async_pick async_ids async_find_by_sql async_count_by_sql].to_set.freeze
         # Called on a constant, these read a model's table: `Tag.order(:name)`. `first!` and the like are left alone
@@ -1124,16 +1124,18 @@ module SuperSlim
           return unless receiver
 
           constant = constant?(receiver)
-          if QUERY_METHODS.include?(node.name) || node.name == :calculate
+          if QUERY_METHODS.include?(node.name)
             # `average` always names a column: `stats.average` is someone else's.
             return if node.name == :average && node.arguments.nil?
             return if node.name == :calculate && !calculation?(node)
 
-            constant ? labelled(receiver, node) : node.name.to_s
-          elsif constant && (RELATION_METHODS.include?(node.name) ||
-              (ENUMERABLE_METHODS.include?(node.name) && !(value?(receiver) && enumerable_call?(node))))
-            labelled(receiver, node)
-          elsif (RELATION_METHODS.include?(node.name) || ENUMERABLE_METHODS.include?(node.name)) && (model, scopes = scoped_model(receiver))
+            return constant ? labelled(receiver, node) : node.name.to_s
+          end
+          return unless RELATION_METHODS.include?(node.name) || ENUMERABLE_METHODS.include?(node.name)
+
+          if constant
+            labelled(receiver, node) unless ENUMERABLE_METHODS.include?(node.name) && value?(receiver) && enumerable_call?(node)
+          elsif (model, scopes = scoped_model(receiver))
             labelled(model, node, scopes)
           end
         end
@@ -1141,14 +1143,18 @@ module SuperSlim
         # `Post.published` and the like: the scopes and class methods a model calls by the app's own names, back to
         # the model. Nil when one of them is reported already (`Post.where(a: 1).count` is one query, `Post.where`).
         def scoped_model(receiver)
+          model = receiver
+          model = model.receiver while model.is_a?(Prism::CallNode)
+          return unless constant?(model) && !value?(model) && !NOT_MODELS.include?(root_name(model))
+
           scopes = []
-          while receiver.is_a?(Prism::CallNode)
+          until receiver.equal?(model)
             return if CONSTRUCTORS.include?(receiver.name) || query(receiver)
 
-            scopes.unshift(receiver.name)
+            scopes << receiver.name
             receiver = receiver.receiver
           end
-          [receiver, scopes] if constant?(receiver) && !value?(receiver) && !NOT_MODELS.include?(root_name(receiver))
+          [model, scopes.reverse!]
         end
 
         def root_name(constant)
