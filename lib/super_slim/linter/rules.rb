@@ -1089,6 +1089,8 @@ module SuperSlim
         RELATION_METHODS = %i[all order limit includes preload eager_load joins distinct first! last! take!].to_set.freeze
         # These too, unless the constant holds a value, which arrays and hashes answer as well.
         ENUMERABLE_METHODS = %i[find first last take sole count sum minimum maximum pluck pick].to_set.freeze
+        # `select` is left out: with a block, it filters an array.
+        SCOPE_METHODS = %i[all order reorder limit offset includes preload eager_load joins left_joins distinct unscope].to_set.freeze
         CAPITALS = /\A\p{Lu}[\p{Lu}\d_]*\z/
         ATTRIBUTE_NAME = /\A\w+\z/
 
@@ -1128,9 +1130,15 @@ module SuperSlim
         end
 
         # Rails answers `pluck` and `pick` from loaded records only when they name attributes: `pluck("authors.name")`
-        # or `pluck(Arel.sql("COUNT(*)"))` queries anyway. A scope called on a model is never loaded: `Post.published`.
+        # or `pluck(Arel.sql("COUNT(*)"))` queries anyway. Records reached from a model, or narrowed by a relation
+        # method, are a fresh relation: `Post.published.pluck(:id)`, `@posts.order(:title).pluck(:id)`.
         def answered_from_records?(receiver, node)
-          return false if receiver.is_a?(Prism::CallNode) && constant?(receiver.receiver) && !value?(receiver.receiver)
+          while receiver.is_a?(Prism::CallNode)
+            return false if SCOPE_METHODS.include?(receiver.name)
+
+            receiver = receiver.receiver
+          end
+          return false if constant?(receiver) && !value?(receiver)
 
           node.arguments.nil? || node.arguments.arguments.all? do |argument|
             (argument.is_a?(Prism::SymbolNode) || argument.is_a?(Prism::StringNode)) &&
