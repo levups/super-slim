@@ -451,11 +451,12 @@ class LinterTest < Minitest::Test
       p = Post.last! + Post.take! + post.comments.find_sole_by(author:)
       p = @posts.pluck(:title) + post.comments.pick(:id) + Post::STATES.pluck(:name)
       p = Post.pluck(:title) + Admin::Post.pick(:id)
+      p = @posts.pluck("title", :id) + @posts.pluck("authors.name") + post.comments.pick(Arel.sql("COUNT(*)"))
     SLIM
     messages = linter.call("show.html.slim", source).map { |offense| "#{offense.lineno}: #{offense.message.split(" quer").first}" }
     assert_equal ["1: `Post.first!`", "2: `average`", "3: `Post.preload`, `Post.eager_load`, `Post.distinct`",
       "4: `Post.take`, `Post::IDS.take`", "5: `Post.sole`", "7: `Post.last!`, `Post.take!`, `find_sole_by`",
-      "9: `Post.pluck`, `Admin::Post.pick`"], messages
+      "9: `Post.pluck`, `Admin::Post.pick`", "10: `pluck`, `pick`"], messages
   end
 
   def test_database_queries_names_the_constant_as_written_in_code

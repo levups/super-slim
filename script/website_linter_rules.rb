@@ -140,7 +140,8 @@ WHY_BY_RULE = {
     "and is easily repeated for each item of a list. Calls are matched by name, so a few may run on arrays: " \
     "turn the rule on with `include:`, or silence a line with the disable comment. " \
     "`first`, `last`, `pluck`, `pick` and the like are flagged only on a model (`Post.pluck(:id)`): " \
-    "on records the controller loaded, Rails answers them without a query. " \
+    "on records the controller loaded, Rails answers them without a query, " \
+    "unless `pluck` or `pick` reads something other than an attribute (`pluck(\"authors.name\")`). " \
     "A constant in capitals holds a value, not a model, when it sits in a namespace or has an underscore " \
     "(`Post::STATES.first`, `MAX_SIZES.last`), even one holding a relation: these pass on it too, " \
     "`order`, `where` or `find(id)` are still flagged. Alone, it names a model (`FAQ.count`).",

@@ -1090,6 +1090,7 @@ module SuperSlim
         # These too, unless the constant holds a value, which arrays and hashes answer as well.
         ENUMERABLE_METHODS = %i[find first last take sole count sum minimum maximum pluck pick].to_set.freeze
         CAPITALS = /\A\p{Lu}[\p{Lu}\d_]*\z/
+        ATTRIBUTE_NAME = /\A\w+\z/
 
         def offenses(document, _source)
           calls_by_lineno = Hash.new { |hash, lineno| hash[lineno] = [] }
@@ -1115,7 +1116,7 @@ module SuperSlim
           return unless receiver
 
           constant = receiver.is_a?(Prism::ConstantReadNode) || receiver.is_a?(Prism::ConstantPathNode)
-          if QUERY_METHODS.include?(node.name)
+          if QUERY_METHODS.include?(node.name) || ((node.name == :pluck || node.name == :pick) && !attribute_names?(node))
             # `average` always names a column: `stats.average` is someone else's.
             return if node.name == :average && node.arguments.nil?
 
@@ -1123,6 +1124,14 @@ module SuperSlim
           elsif constant && (RELATION_METHODS.include?(node.name) ||
               (ENUMERABLE_METHODS.include?(node.name) && !(value?(receiver) && enumerable_call?(node))))
             labelled(receiver, node)
+          end
+        end
+
+        # Rails answers `pluck` and `pick` from loaded records only when they name attributes: `pluck("authors.name")`
+        # or `pluck(Arel.sql("COUNT(*)"))` queries anyway.
+        def attribute_names?(node)
+          node.arguments.nil? || node.arguments.arguments.all? do |argument|
+            (argument.is_a?(Prism::SymbolNode) || argument.is_a?(Prism::StringNode)) && ATTRIBUTE_NAME.match?(argument.unescaped)
           end
         end
 
