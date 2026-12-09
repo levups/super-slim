@@ -1095,8 +1095,10 @@ module SuperSlim
           second third fourth fifth forty_two second_to_last third_to_last].to_set.freeze
         CALCULATIONS = %w[count sum average minimum maximum].to_set.freeze
         # Ruby's and Rails' own classes, whose calls return values: `JSON.parse(json).first`, `I18n.available_locales.count`.
-        NOT_MODELS = %w[ActionController ActionView ActiveSupport Array CSV Date DateTime Dir ENV ERB File Float Gem Hash I18n Integer
-          JSON Kernel Math Pathname Rails Range Regexp SecureRandom Set String Thread Time URI YAML].to_set.freeze
+        # `Current` too, Rails' per-request attributes: `Current.user.name.first`, read like `current_user`.
+        NOT_MODELS = %w[ActionController ActionView ActiveSupport Array Base64 BigDecimal CSV Current Date DateTime Dir ENV ERB File
+          Float Gem Hash I18n Integer JSON Kernel Loofah Math Nokogiri Object OpenSSL Pathname Rails Range Regexp SecureRandom Set
+          Shellwords String Struct Thread Time URI YAML].to_set.freeze
         # An object the class builds, or an element it holds, is not its table: `Search.new(params).find(id)`,
         # `Cache.instance.find(key)`, `Report.call(params).first`, `Post.cache[:ids].first`.
         NOT_SCOPES = %i[new build instance call []].to_set.freeze
@@ -1150,7 +1152,7 @@ module SuperSlim
           while receiver.is_a?(Prism::CallNode)
             name = receiver.name
             return if NOT_SCOPES.include?(name) || QUERY_METHODS.include?(name) || RELATION_METHODS.include?(name) ||
-              ENUMERABLE_METHODS.include?(name) || name.match?(/\A\p{Lu}/)
+              ENUMERABLE_METHODS.include?(name) || (name = utf8(name)).match?(/\A\p{Lu}/)
 
             scopes << name
             receiver = receiver.receiver
@@ -1224,7 +1226,11 @@ module SuperSlim
           elsif constant.child.is_a?(Prism::ConstantReadNode)
             constant.child.name
           end
-          # 2026-11: Prism 0.19 still reads a `coding` comment the blunting misses: templates are UTF-8 all the same.
+          utf8(name)
+        end
+
+        # 2026-11: Prism 0.19 still reads a `coding` comment the blunting misses: templates are UTF-8 all the same.
+        def utf8(name)
           name.to_s.dup.force_encoding(Encoding::UTF_8).scrub
         end
       end

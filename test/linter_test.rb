@@ -514,8 +514,12 @@ class LinterTest < Minitest::Test
       p = ActiveSupport::TimeZone.us_zones.first + Set[1, 2].first + Thread.current[:locales].first
       p = SecureRandom.hex(8).first(4) + Nokogiri::HTML(post.body).css("img").first + COUNTRIES.keys.first
       p = Report.call(params).first + Post.build.comments.count + Post.cache[:ids].first
+      p = Current.user.name.first + Nokogiri::HTML::DocumentFragment.parse(html).css("img").first + Base64.encode64(x).first
     SLIM
     assert_empty linter.call("show.html.slim", clean)
+
+    bom = "ruby:\n  ﻿# encoding: euc-jp\n  x = Café.publié.first\n"
+    assert_equal ["`Café.publié.first` queries"], linter.call("show.html.slim", bom).filter_map { _1.message.split(" the").first if _1.rule == "DatabaseQueries" }
 
     invalid = "p = post.comments.calculate(\"\\xFF\", :rating) + Post.count\n"
     assert_equal ["`Post.count` queries"], linter.call("show.html.slim", invalid).map { _1.message.split(" the").first }
