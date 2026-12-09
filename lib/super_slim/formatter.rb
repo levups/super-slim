@@ -127,12 +127,14 @@ module SuperSlim
 
     # A generator's template (`lib/templates/slim/scaffold/_form.html.slim`) is ERB that writes Slim: its `<% %>`
     # lines, which Slim reads as inline HTML, decide what the lines between them become, so no layout of its own
-    # suits it, and it comes back as it is. ERB tags within a line, in text or code, change no layout. A template
-    # Slim can't read is left alone too when a line opens with an ERB tag.
+    # suits it, and it comes back as it is. ERB tags within a line, in text or code, change no layout.
     def erb_template?(source)
-      return false unless source.include?("<%")
+      return false unless source.match?(ERB_LINE)
 
-      pending_nodes = Parser.new(tailwind_classes: @tailwind_classes).call(source)
+      pending_nodes, = parsed_template(source, outline: false)
+      # One that Slim can't read, a line opening with an ERB tag, is left alone rather than refused.
+      return true if pending_nodes.is_a?(Error)
+
       until pending_nodes.empty?
         node = pending_nodes.pop
         next unless node.is_a?(Struct)
@@ -141,8 +143,6 @@ module SuperSlim
         node.each { pending_nodes.concat(_1) if _1.is_a?(Array) }
       end
       false
-    rescue Error
-      source.match?(ERB_LINE)
     end
 
     # Each pass is checked against the template it reads: one that can't be leaves the pass before it.

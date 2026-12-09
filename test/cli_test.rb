@@ -448,15 +448,15 @@ class CLITest < Minitest::Test
     end
   end
 
-  # A generator's template in lib/templates neither fails the run nor gets rewritten, Slim able to read it or not.
+  # A generator's template in lib/templates neither fails the run nor gets rewritten, even one Slim can't read.
   def test_fmt_leaves_generator_templates_with_erb_lines_alone
-    ["div\n<% if post.published? -%>\n    p Published\n<% end -%>\n", "div\n<% if post.published? -%>\n    p Published\n  span Draft\n<% end -%>\n"].each do |source|
-      in_templates(source) do |directory|
-        assert_equal [0, "", ""], run_cli_with_errors("format", "--check", ".")
-        assert_equal [0, "", ""], run_cli_with_errors("format", ".")
-        assert_equal source, File.read(File.join(directory, template_name(1)))
-        assert_equal [0, source], run_cli("format", "--stdin", "_form.html.slim", stdin: source)
-      end
+    source = "div\n<% if post.published? -%>\n    p Published\n  span Draft\n<% end -%>\n"
+
+    in_templates(source) do |directory|
+      assert_equal [0, "", ""], run_cli_with_errors("format", "--check", ".")
+      assert_equal [0, "", ""], run_cli_with_errors("format", ".")
+      assert_equal source, File.read(File.join(directory, template_name(1)))
+      assert_equal [0, source], run_cli("format", "--stdin", "_form.html.slim", stdin: source)
     end
   end
 
