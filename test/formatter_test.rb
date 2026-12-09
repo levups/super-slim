@@ -125,7 +125,8 @@ class FormatterTest < Minitest::Test
 
   def test_leaves_code_whole_when_its_head_passes_the_limit_and_its_arguments_fit_one_line
     source = %(p\n  = label(post.created_at).sub("aa", "a").sub("bb", "b").sub("cc", "c")\n= post.author.published_posts.recent.where(title: 1, b: 2)\n) +
-      %(= post.author(alice).published_posts.where(foo(1, 2))\n= link_to_the_edit_page_of_the_post_by_alice(post, author)\n)
+      %(= post.author(alice).published_posts.where(foo(1, 2))\n= link_to_the_edit_page_of_the_post_by_alice(post, author)\n) +
+      %(= post.author_of_the_post_by_alice.each_slice("aaaaaaaaaaaaaaaaaaaaaaaaa", b) do |x|\n  p = x\n)
 
     assert_wraps source, source, max_line_length: 40
     assert_wraps %(= post.author(alice).published_posts.select(\\\n  :title,\n  :body,\n  :created_at,\n  :author_id)\n),
