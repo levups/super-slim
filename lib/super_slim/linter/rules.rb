@@ -1093,7 +1093,8 @@ module SuperSlim
         SCOPE_METHODS = %i[all distinct reverse_order unscoped invert_where readonly lock strict_loading].to_set.freeze
         # Only with arguments: bare, `order` or `group` is more likely an association, and `select` filters an array.
         SCOPE_METHODS_WITH_ARGUMENTS = %i[order reorder limit offset includes preload eager_load references joins left_joins
-          left_outer_joins unscope select reselect rewhere group regroup having merge or and extending].to_set.freeze
+          left_outer_joins unscope select reselect rewhere group regroup having merge or and extending annotate
+          create_with optimizer_hints with with_recursive].to_set.freeze
         CAPITALS = /\A\p{Lu}[\p{Lu}\d_]*\z/
         ATTRIBUTE_NAME = /\A\w+\z/
 
@@ -1120,7 +1121,7 @@ module SuperSlim
           receiver = node.receiver
           return unless receiver
 
-          constant = constant?(receiver)
+          constant = receiver.is_a?(Prism::ConstantReadNode) || receiver.is_a?(Prism::ConstantPathNode)
           if QUERY_METHODS.include?(node.name)
             # `average` always names a column: `stats.average` is someone else's.
             return if node.name == :average && node.arguments.nil?
@@ -1149,17 +1150,16 @@ module SuperSlim
             else break
             end
           end
-          return false if constant?(receiver)
+          # Records come from a method, an instance variable or a block's parameter; anything else (a constant, `||`,
+          # a ternary) may build a relation.
+          return false unless receiver.nil? || receiver.is_a?(Prism::InstanceVariableReadNode) ||
+            receiver.is_a?(Prism::LocalVariableReadNode)
 
           node.arguments.nil? || node.arguments.arguments.all? do |argument|
             (argument.is_a?(Prism::SymbolNode) || argument.is_a?(Prism::StringNode)) &&
               argument.unescaped.valid_encoding? && # `pick("\xff")` would raise in the match
               ATTRIBUTE_NAME.match?(argument.unescaped)
           end
-        end
-
-        def constant?(node)
-          node.is_a?(Prism::ConstantReadNode) || node.is_a?(Prism::ConstantPathNode)
         end
 
         def labelled(constant, node)

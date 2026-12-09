@@ -475,9 +475,14 @@ class LinterTest < Minitest::Test
       p = @posts.merge(Post.published).pluck(:id)
       p = @posts.select(:id, :title).pluck(:id)
       p = (Post.published).pluck(:id) + (@posts.order(:title)).pick(:id)
+      p = @posts.annotate("list").pluck(:id) + @posts.create_with(draft: true).pick(:id)
+      p = (@posts.presence || Post.published).pluck(:id)
+      ruby:
+        ids = @posts.map { |post| post.comments.pick(:id) }
     SLIM
     messages = linter.call("show.html.slim", source).map { |offense| "#{offense.lineno}: #{offense.message.split(" quer").first}" }
-    assert_equal ["4: `pluck`", "5: `pick`", "6: `pluck`", "7: `pluck`", "8: `pluck`, `pick`"], messages
+    assert_equal ["4: `pluck`", "5: `pick`", "6: `pluck`", "7: `pluck`", "8: `pluck`, `pick`", "9: `pluck`, `pick`",
+      "10: `pluck`"], messages
   end
 
   def test_database_queries_names_the_constant_as_written_in_code
