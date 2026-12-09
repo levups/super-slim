@@ -32,8 +32,9 @@ module SuperSlim
     REDUNDANT_DIV = /\Adiv(?=[.#][\p{Word}-])/
     # On bytes, after a byte order mark too.
     ERB_LINE = /^(?:\xEF\xBB\xBF)?[ \t]*<%/n
-    # The rest of the line, and of the tag when it closes on a later one.
-    ERB_LINE_TEXT = /^(?:\xEF\xBB\xBF)?[ \t]*<%(?:.*?%>)?[^\n]*/mn
+    # The rest of the line, and of the tag when it closes on a later one. Not past the next `<%`: unclosed tags would
+    # each look through the rest of the template.
+    ERB_LINE_TEXT = /^(?:\xEF\xBB\xBF)?[ \t]*<%(?:(?:(?!<%).)*?%>)?[^\n]*/mn
     LOCALS_HEADER = %r{\A﻿?/#\s*locals:}
     CODE_LINE = /\A(?:-|==?[<>]*) (.+)\z/
     CONTROL_CODE = /\A\s*-\s*(\S.*)/
