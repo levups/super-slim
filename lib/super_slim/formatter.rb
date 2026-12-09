@@ -30,7 +30,9 @@ module SuperSlim
     OUTPUT = /\A(==?)([<>]*)\s*/
     TAG_OUTPUT = /\A\s*(==?)(['<>]*)\s*/
     REDUNDANT_DIV = /\Adiv(?=[.#][\p{Word}-])/
-    ERB_LINE = /^[ \t]*<%/
+    # On bytes, after a byte order mark too.
+    ERB_LINE = /^(?:\xEF\xBB\xBF)?[ \t]*<%/n
+    ERB_LINE_TEXT = /^(?:\xEF\xBB\xBF)?[ \t]*<%.*/n
     LOCALS_HEADER = %r{\A﻿?/#\s*locals:}
     CODE_LINE = /\A(?:-|==?[<>]*) (.+)\z/
     CONTROL_CODE = /\A\s*-\s*(\S.*)/
@@ -128,12 +130,14 @@ module SuperSlim
     # A generator's template (`lib/templates/slim/scaffold/_form.html.slim`) is ERB that writes Slim: its `<% %>`
     # lines, which Slim reads as inline HTML, decide what the lines between them become, so no layout of its own
     # suits it, and it comes back as it is. ERB tags within a line, in text or code, change no layout.
+    # Its bytes are matched, as the parser has yet to check its encoding.
     def erb_template?(source)
-      return false unless source.match?(ERB_LINE)
+      bytes = source.b
+      return false unless bytes.match?(ERB_LINE)
 
       pending_nodes, = parsed_template(source, outline: false)
-      # One that Slim can't read, a line opening with an ERB tag, is left alone rather than refused.
-      return true if pending_nodes.is_a?(Error)
+      # One that Slim can't read is left alone rather than refused when its ERB lines are what it can't read.
+      return parsed_template(bytes.gsub(ERB_LINE_TEXT, "").force_encoding(source.encoding), outline: false).first.is_a?(Array) if pending_nodes.is_a?(Error)
 
       until pending_nodes.empty?
         node = pending_nodes.pop

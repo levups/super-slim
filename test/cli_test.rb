@@ -450,7 +450,7 @@ class CLITest < Minitest::Test
 
   # A generator's template in lib/templates neither fails the run nor gets rewritten, even one Slim can't read.
   def test_fmt_leaves_generator_templates_with_erb_lines_alone
-    source = "div\n<% if post.published? -%>\n    p Published\n  span Draft\n<% end -%>\n"
+    source = "<% if post.published? -%>\n  div\n<% if post.image? -%>\n    = image_tag post.image\n  p = post.title\n<% end -%>\n<% end -%>\n"
 
     in_templates(source) do |directory|
       assert_equal [0, "", ""], run_cli_with_errors("format", "--check", ".")

@@ -51,10 +51,43 @@ class FormatterTest < Minitest::Test
   end
 
   def test_leaves_an_erb_template_slim_cannot_read_alone
-    source = "div\n<% if post.published? -%>\n    p Published\n  span Draft\n<% end -%>\n"
+    # From slim-rails' scaffold form.
+    source = <<~SLIM
+      = form_with(model: <%= model_resource_name %>) do |form|
+      <% attributes.each do |attribute| -%>
+        div
+      <% if attribute.password_digest? -%>
+          = form.password_field :password
+
+        div
+          = form.password_field :password_confirmation
+      <% else -%>
+          = form.<%= attribute.field_type %> :<%= attribute.column_name %>
+      <% end -%>
+      <% end -%>
+        div
+          = form.submit
+    SLIM
 
     assert_raises(SuperSlim::Error) { SuperSlim::Parser.new.call(source) }
     assert_equal source, SuperSlim::Formatter.call(source)
+  end
+
+  def test_leaves_an_erb_template_alone_after_a_byte_order_mark
+    source = "﻿<%- if post.published? -%>\ndiv\n    p Published\n<%- end -%>\n"
+
+    assert_equal source, SuperSlim::Formatter.call(source)
+  end
+
+  def test_still_refuses_what_slim_cannot_read_beside_erb_lines_in_text_or_code
+    assert_raises(SuperSlim::SyntaxError) { SuperSlim::Formatter.call("div\n  javascript:\n    <% if (post) { %>\n p Hello\n") }
+    assert_raises(SuperSlim::Error) { SuperSlim::Formatter.call("div\n  erb:\n    <% if post %>\n") }
+    assert_raises(SuperSlim::SyntaxError) { SuperSlim::Formatter.call("<% if post %>\np caf\xE9\n") }
+  end
+
+  # The ERB check reads bytes: a template read under a C locale is formatted as before.
+  def test_formats_a_template_whose_encoding_is_not_utf8_yet
+    assert_formats "ul\n  li café\n", "ul\n   li café\n".dup.force_encoding(Encoding::US_ASCII)
   end
 
   def test_formats_templates_whose_erb_tags_stay_within_a_line
