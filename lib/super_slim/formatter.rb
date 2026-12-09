@@ -32,7 +32,8 @@ module SuperSlim
     REDUNDANT_DIV = /\Adiv(?=[.#][\p{Word}-])/
     # On bytes, after a byte order mark too.
     ERB_LINE = /^(?:\xEF\xBB\xBF)?[ \t]*<%/n
-    ERB_LINE_TEXT = /^(?:\xEF\xBB\xBF)?[ \t]*<%.*/n
+    # The rest of the line, and of the tag when it closes on a later one.
+    ERB_LINE_TEXT = /^(?:\xEF\xBB\xBF)?[ \t]*<%(?:.*?%>)?[^\n]*/mn
     LOCALS_HEADER = %r{\A﻿?/#\s*locals:}
     CODE_LINE = /\A(?:-|==?[<>]*) (.+)\z/
     CONTROL_CODE = /\A\s*-\s*(\S.*)/
@@ -136,8 +137,13 @@ module SuperSlim
       return false unless bytes.match?(ERB_LINE)
 
       pending_nodes, = parsed_template(source, outline: false)
-      # One that Slim can't read is left alone rather than refused when its ERB lines are what it can't read.
-      return parsed_template(bytes.gsub(ERB_LINE_TEXT, "").force_encoding(source.encoding), outline: false).first.is_a?(Array) if pending_nodes.is_a?(Error)
+      # One that Slim can't read is left alone rather than refused when its ERB lines are what it can't read, which
+      # an invalid byte never is.
+      if pending_nodes.is_a?(Error)
+        return false unless String.new(bytes, encoding: Encoding::UTF_8).valid_encoding?
+
+        return parsed_template(String.new(bytes.gsub(ERB_LINE_TEXT, ""), encoding: Encoding::UTF_8), outline: false).first.is_a?(Array)
+      end
 
       until pending_nodes.empty?
         node = pending_nodes.pop

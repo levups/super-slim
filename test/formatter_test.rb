@@ -83,6 +83,14 @@ class FormatterTest < Minitest::Test
     assert_raises(SuperSlim::SyntaxError) { SuperSlim::Formatter.call("div\n  javascript:\n    <% if (post) { %>\n p Hello\n") }
     assert_raises(SuperSlim::Error) { SuperSlim::Formatter.call("div\n  erb:\n    <% if post %>\n") }
     assert_raises(SuperSlim::SyntaxError) { SuperSlim::Formatter.call("<% if post %>\np caf\xE9\n") }
+    assert_raises(SuperSlim::SyntaxError) { SuperSlim::Formatter.call("<% if caf\xE9 %>\ndiv\n    p Hello\n<% end %>\n") }
+  end
+
+  def test_leaves_an_erb_template_with_a_tag_over_several_lines_alone
+    source = "<% if post.published? &&\n     post.image? -%>\n  div\n<% if post.title? -%>\n    p = post.title\n  p = post.body\n<% end -%>\n<% end -%>\n"
+
+    assert_raises(SuperSlim::Error) { SuperSlim::Parser.new.call(source) }
+    assert_equal source, SuperSlim::Formatter.call(source)
   end
 
   # The ERB check reads bytes: a template read under a C locale is formatted as before.
