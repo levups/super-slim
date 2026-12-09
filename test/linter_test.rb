@@ -449,7 +449,7 @@ class LinterTest < Minitest::Test
       p = Post.sole
       p = items.take(3) + Post::IDS.take(3) + Post::IDS.sole + stats.average
       p = Post.last! + Post.take! + post.comments.find_sole_by(author:)
-      p = @posts.pluck(:title).join(", ") + post.comments.pick(:id) + Post::STATES.pluck(:name)
+      p = @posts.pluck(:title) + post.comments.pick(:id) + Post::STATES.pluck(:name)
       p = Post.pluck(:title) + Admin::Post.pick(:id)
     SLIM
     messages = linter.call("show.html.slim", source).map { |offense| "#{offense.lineno}: #{offense.message.split(" quer").first}" }

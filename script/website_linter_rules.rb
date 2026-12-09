@@ -142,8 +142,8 @@ WHY_BY_RULE = {
     "`first`, `last`, `pluck`, `pick` and the like are flagged only on a model (`Post.pluck(:id)`): " \
     "on records the controller loaded, Rails answers them without a query. " \
     "A constant in capitals holds a value, not a model, when it sits in a namespace or has an underscore " \
-    "(`Post::STATES.first`, `MAX_SIZES.last`), even one holding a relation: `first`, `pluck`, `find` with a block and the like " \
-    "pass on it, `order` or `where` are still flagged. Alone, it names a model (`FAQ.count`).",
+    "(`Post::STATES.first`, `MAX_SIZES.last`), even one holding a relation: these pass on it too, " \
+    "`order`, `where` or `find(id)` are still flagged. Alone, it names a model (`FAQ.count`).",
   "SlimSyntax" => "SuperSlim reads these lines, Slim does not. Brakeman parses templates with Slim: " \
     "it reports such a template as an error and checks none of its Ruby.",
   "EmbeddedEngines" => "Inline JavaScript and CSS are sent again with every page, cached nowhere, " \
