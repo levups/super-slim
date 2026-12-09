@@ -457,7 +457,7 @@ class LinterTest < Minitest::Test
   end
 
   def test_database_queries_names_the_constant_as_written_in_code
-    linter = SuperSlim::Linter.new({"DatabaseQueries" => {"enabled" => true}})
+    linter = SuperSlim::Linter.new({"DatabaseQueries" => {"enabled" => true}, "Zwsp" => {"enabled" => false}})
     source = <<~SLIM
       ruby:
         count = Post:: # the posts
@@ -474,7 +474,7 @@ class LinterTest < Minitest::Test
       "# -*- coding: utf-8; coding: us-ascii -*-", "#!/usr/bin/env ruby\n  # encoding: euc-jp", "\uFEFF# encoding: us-ascii",
       "\uFEFF#!/usr/bin/env ruby\n  # encoding: euc-jp"].each do |comment|
       source = "ruby:\n  #{comment}\n  x = Café::Été.count\n  y = Café.where(a: 1)\n"
-      messages = linter.call("show.html.slim", source).reject { _1.rule == "Zwsp" }.map { _1.message.split(" quer").first }
+      messages = linter.call("show.html.slim", source).map { _1.message.split(" quer").first }
       assert_equal ["`Café::Été.count`", "`Café.where`"], messages, comment
     end
     vim = "ruby:\n  # vim: set fileencoding=us-ascii :\n  x = Café.count\n"
