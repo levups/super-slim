@@ -123,8 +123,8 @@ module SuperSlim
         # The last item carries what closes the node: brackets, a block, a method called on the spread array.
         suffixes = items.map { _1.equal?(items.last) ? tail : "," }
         first_lines = item_lines(items.first, head, item_indent, suffixes.first)
-        # A first item that passes the limit after the head goes to a line of its own, after a backslash. A head that
-        # passes it alone leaves the code as written: no spread brings it back under the limit.
+        # A first item that passes the limit after the head goes to a line of its own, after a backslash, unless the
+        # head alone passes it: then no spread brings the code under the limit.
         if first_lines.first.size > @max_line_length && !head.strip.empty?
           backslash = head.match?(Parser::OPENING_BRACKET_AT_LINE_END) ? "\\" : " \\"
           head_line = "#{head.rstrip}#{backslash}"
