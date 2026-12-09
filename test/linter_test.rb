@@ -449,18 +449,18 @@ class LinterTest < Minitest::Test
       p = Post.sole
       p = items.take(3) + Post::IDS.take(3) + Post::IDS.sole + stats.average
       p = Post.last! + Post.take! + post.comments.find_sole_by(author:)
-      p = @posts.pluck(:title) + post.comments.pick(:id) + Post::STATES.pluck(:name)
-      p = Post.pluck(:title) + Admin::Post.pick(:id)
-      p = @posts.pluck("title", :id) + @posts.pluck("authors.name") + post.comments.pick(Arel.sql("COUNT(*)"))
-      p = Post.published.pluck(:title) + Post::STATES.values.pluck(:name)
+      p = @posts.pluck(:title) + post.comments.pick(:id) + @posts.pluck("title", :id) + @posts.select(&:draft?).pluck(:id)
+      p = Post.pluck(:title) + Admin::Post.pick(:id) + Post::STATES.pluck(:name)
+      p = @posts.pluck("authors.name") + post.comments.pick(Arel.sql("COUNT(*)"))
+      p = Post.published.pluck(:title) + Current.user.posts.pick(:id)
       p = @posts.pick("\\xff")
       p = Tag.popular.order(:name).pluck(:name) + Post.published.recent.pick(:id)
-      p = @posts.order(:title).pluck(:id) + @posts.select(&:draft?).pluck(:id)
+      p = @posts.order(:title).pluck(:id)
     SLIM
     messages = linter.call("show.html.slim", source).map { |offense| "#{offense.lineno}: #{offense.message.split(" quer").first}" }
     assert_equal ["1: `Post.first!`", "2: `average`", "3: `Post.preload`, `Post.eager_load`, `Post.distinct`",
       "4: `Post.take`, `Post::IDS.take`", "5: `Post.sole`", "7: `Post.last!`, `Post.take!`, `find_sole_by`",
-      "9: `Post.pluck`, `Admin::Post.pick`", "10: `pluck`, `pick`", "11: `pluck`", "12: `pick`",
+      "9: `Post.pluck`, `Admin::Post.pick`, `Post::STATES.pluck`", "10: `pluck`, `pick`", "11: `pluck`, `pick`", "12: `pick`",
       "13: `pluck`, `pick`", "14: `pluck`"], messages
   end
 

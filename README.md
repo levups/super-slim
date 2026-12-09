@@ -256,7 +256,7 @@ too. Its rules come from other linters, so most will look familiar:
 | UnescapedOutput (`==`, `html_safe`, `raw`, `#{{}}`) | Brakeman, erb_lint | off |
 | UnsafeJavaScriptAttribute (Ruby in `on*` attributes and `javascript:` URLs without `to_json`) | Herb | on |
 | UnsafeScriptInterpolation (Ruby in `javascript:` blocks and `script` tags without `to_json`), ScriptNonce (scripts without the CSP nonce) | Herb, erb_lint | off |
-| DatabaseQueries (`where`, `find_by`, `exists?`, `Model.all`, `Model.pluck`… in a template) | Rails guides | off |
+| DatabaseQueries (`where`, `find_by`, `pluck`, `exists?`, `Model.all`, `Model.order`… in a template) | Rails guides | off |
 | SlimSyntax (code continued after an opening bracket, a comment after code that Slim and Brakeman can't read) | Brakeman | on |
 | EmbeddedEngines (`forbidden_engines: [javascript, css]`) | slim-lint | off |
 | HardcodedText (text that should be translated) | erb_lint | off |

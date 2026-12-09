@@ -139,14 +139,13 @@ WHY_BY_RULE = {
   "DatabaseQueries" => "A query written in a template runs while the page renders, out of sight of the controller, " \
     "and is easily repeated for each item of a list. Calls are matched by name, so a few may run on arrays: " \
     "turn the rule on with `include:`, or silence a line with the disable comment. " \
-    "`first`, `last`, `pluck`, `pick` and the like are flagged only on a model (`Post.pluck(:id)`): " \
-    "on records the controller loaded, Rails answers them without a query, " \
-    "unless `pluck` or `pick` reads something other than an attribute (`pluck(\"authors.name\")`) " \
-    "or reads a relation built from a model or narrowed in the template " \
-    "(`Post.published.pluck(:id)`, `@posts.order(:title).pluck(:id)`). " \
+    "`first`, `last` and the like are flagged only on a model: on records the controller loaded, Rails answers them " \
+    "without a query. So it does `pluck` and `pick` of attributes: `@posts.pluck(:id)` passes, but not on a relation " \
+    "the template builds from a constant or narrows (`Post.published.pluck(:id)`, `@posts.order(:title).pluck(:id)`), " \
+    "nor for anything else than an attribute (`@posts.pluck(\"authors.name\")`). " \
     "A constant in capitals holds a value, not a model, when it sits in a namespace or has an underscore " \
-    "(`Post::STATES.first`, `MAX_SIZES.last`), even one holding a relation: these pass on it too, " \
-    "`order`, `where` or `find(id)` are still flagged. Alone, it names a model (`FAQ.count`).",
+    "(`Post::STATES.first`, `MAX_SIZES.last`), even one holding a relation: `first`, `count`, `find` with a block and the like " \
+    "pass on it, `order`, `where` or `pluck` are still flagged. Alone, it names a model (`FAQ.count`).",
   "SlimSyntax" => "SuperSlim reads these lines, Slim does not. Brakeman parses templates with Slim: " \
     "it reports such a template as an error and checks none of its Ruby.",
   "EmbeddedEngines" => "Inline JavaScript and CSS are sent again with every page, cached nowhere, " \
@@ -239,7 +238,7 @@ SUMMARY_BY_RULE = {
   "InlineStyles" => "No `style` attributes",
   "InlineEventHandlers" => "No `onclick`, `onchange` and other `on*` attributes",
   "UnescapedOutput" => "No output that skips HTML escaping",
-  "DatabaseQueries" => "No `where`, `find_by`, `exists?` or `Model.all` in templates",
+  "DatabaseQueries" => "No `where`, `find_by`, `pluck` or `Model.all` in templates",
   "SlimSyntax" => "Only lines Slim and Brakeman can read",
   "EmbeddedEngines" => "No `javascript:` or `css:` blocks you forbid",
   "HardcodedText" => "Text goes through translations",

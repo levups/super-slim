@@ -1083,7 +1083,7 @@ module SuperSlim
       # Matched by method name: an off-by-default rule, since a few of these also run on arrays.
       class DatabaseQueries < Rule
         DEFAULTS = {enabled: false}.freeze
-        QUERY_METHODS = %i[where find_by find_by! find_sole_by average exists? find_each find_in_batches in_batches].to_set.freeze
+        QUERY_METHODS = %i[where find_by find_by! find_sole_by pluck pick average exists? find_each find_in_batches in_batches].to_set.freeze
         # Called on a constant, these read a model's table: `Tag.order(:name)`. `first!` and the like are left alone
         # elsewhere, as `first` is: on records the controller loaded, they run no query.
         RELATION_METHODS = %i[all order limit includes preload eager_load joins distinct first! last! take!].to_set.freeze
@@ -1117,10 +1117,11 @@ module SuperSlim
           receiver = node.receiver
           return unless receiver
 
-          constant = constant?(receiver)
-          if QUERY_METHODS.include?(node.name) || ((node.name == :pluck || node.name == :pick) && !answered_from_records?(receiver, node))
+          constant = receiver.is_a?(Prism::ConstantReadNode) || receiver.is_a?(Prism::ConstantPathNode)
+          if QUERY_METHODS.include?(node.name)
             # `average` always names a column: `stats.average` is someone else's.
             return if node.name == :average && node.arguments.nil?
+            return if (node.name == :pluck || node.name == :pick) && answered_from_records?(receiver, node)
 
             constant ? labelled(receiver, node) : node.name.to_s
           elsif constant && (RELATION_METHODS.include?(node.name) ||
@@ -1130,7 +1131,7 @@ module SuperSlim
         end
 
         # Rails answers `pluck` and `pick` from loaded records only when they name attributes: `pluck("authors.name")`
-        # or `pluck(Arel.sql("COUNT(*)"))` queries anyway. Records reached from a model, or narrowed by a relation
+        # or `pluck(Arel.sql("COUNT(*)"))` queries anyway. Records reached from a constant, or narrowed by a relation
         # method, are a fresh relation: `Post.published.pluck(:id)`, `@posts.order(:title).pluck(:id)`.
         def answered_from_records?(receiver, node)
           while receiver.is_a?(Prism::CallNode)
@@ -1138,16 +1139,12 @@ module SuperSlim
 
             receiver = receiver.receiver
           end
-          return false if constant?(receiver) && !value?(receiver)
+          return false if receiver.is_a?(Prism::ConstantReadNode) || receiver.is_a?(Prism::ConstantPathNode)
 
           node.arguments.nil? || node.arguments.arguments.all? do |argument|
             (argument.is_a?(Prism::SymbolNode) || argument.is_a?(Prism::StringNode)) &&
               argument.unescaped.valid_encoding? && ATTRIBUTE_NAME.match?(argument.unescaped)
           end
-        end
-
-        def constant?(node)
-          node.is_a?(Prism::ConstantReadNode) || node.is_a?(Prism::ConstantPathNode)
         end
 
         def labelled(constant, node)
