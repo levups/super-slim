@@ -1089,8 +1089,10 @@ module SuperSlim
         RELATION_METHODS = %i[all order limit includes preload eager_load joins distinct first! last! take!].to_set.freeze
         # These too, unless the constant holds a value, which arrays and hashes answer as well.
         ENUMERABLE_METHODS = %i[find first last take sole count sum minimum maximum].to_set.freeze
-        # `select` is left out: with a block, it filters an array.
-        SCOPE_METHODS = %i[all order reorder limit offset includes preload eager_load joins left_joins distinct unscope].to_set.freeze
+        SCOPE_METHODS = %i[all distinct reverse_order unscoped invert_where readonly lock strict_loading].to_set.freeze
+        # Only with arguments: bare, `order` or `group` is more likely an association, and `select` filters an array.
+        SCOPE_METHODS_WITH_ARGUMENTS = %i[order reorder limit offset includes preload eager_load references joins left_joins
+          left_outer_joins unscope select reselect rewhere group regroup having merge or and extending].to_set.freeze
         CAPITALS = /\A\p{Lu}[\p{Lu}\d_]*\z/
         ATTRIBUTE_NAME = /\A\w+\z/
 
@@ -1134,10 +1136,17 @@ module SuperSlim
         # or `pluck(Arel.sql("COUNT(*)"))` queries anyway. Records reached from a constant, or narrowed by a relation
         # method, are a fresh relation: `Post.published.pluck(:id)`, `@posts.order(:title).pluck(:id)`.
         def answered_from_records?(receiver, node)
-          while receiver.is_a?(Prism::CallNode)
-            return false if SCOPE_METHODS.include?(receiver.name)
+          loop do
+            case receiver
+            when Prism::ParenthesesNode
+              receiver = receiver.body.is_a?(Prism::StatementsNode) ? receiver.body.body.last : receiver.body
+            when Prism::CallNode
+              return false if receiver.receiver && (SCOPE_METHODS.include?(receiver.name) ||
+                (receiver.arguments && SCOPE_METHODS_WITH_ARGUMENTS.include?(receiver.name)))
 
-            receiver = receiver.receiver
+              receiver = receiver.receiver
+            else break
+            end
           end
           return false if receiver.is_a?(Prism::ConstantReadNode) || receiver.is_a?(Prism::ConstantPathNode)
 

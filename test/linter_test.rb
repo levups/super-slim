@@ -464,6 +464,22 @@ class LinterTest < Minitest::Test
       "13: `pluck`, `pick`", "14: `pluck`"], messages
   end
 
+  def test_database_queries_pluck_on_a_relation_the_template_narrows
+    linter = SuperSlim::Linter.new({"DatabaseQueries" => {"enabled" => true}})
+    source = <<~SLIM
+      - @orders.each do |order|
+        p = order.items.pick(:id) + line_item.order.items.pluck(:id)
+        p = user.group.posts.pluck(:id) + @posts.select(&:draft?).pluck(:id)
+      p = @posts.reverse_order.pluck(:id)
+      p = @posts.left_outer_joins(:author).pick(:id)
+      p = @posts.merge(Post.published).pluck(:id)
+      p = @posts.select(:id, :title).pluck(:id)
+      p = (Post.published).pluck(:id) + (@posts.order(:title)).pick(:id)
+    SLIM
+    messages = linter.call("show.html.slim", source).map { |offense| "#{offense.lineno}: #{offense.message.split(" quer").first}" }
+    assert_equal ["4: `pluck`", "5: `pick`", "6: `pluck`", "7: `pluck`", "8: `pluck`, `pick`"], messages
+  end
+
   def test_database_queries_names_the_constant_as_written_in_code
     linter = SuperSlim::Linter.new({"DatabaseQueries" => {"enabled" => true}})
     source = <<~SLIM
