@@ -125,7 +125,8 @@ module SuperSlim
         suffixes = items.map { _1.equal?(items.last) ? tail : "," }
         first_lines = item_lines(items.first, head, item_indent, suffixes.first)
         # A first item that passes the limit after the head goes to a line of its own, after a backslash. Code stays
-        # whole when its head passes the limit and its items and their closing bracket fit one line: only a backslash would cut it.
+        # whole when its head passes the limit and its items fit one line with their closing bracket: only a
+        # backslash would cut it.
         if first_lines.first.size > @max_line_length && !head.strip.empty?
           backslash = head.match?(Parser::OPENING_BRACKET_AT_LINE_END) ? "\\" : " \\"
           head_line = "#{head.rstrip}#{backslash}"
