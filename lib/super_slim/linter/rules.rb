@@ -18,8 +18,9 @@ module SuperSlim
         DEFAULTS = {enabled: true}.freeze
         GLOB_FLAGS = File::FNM_PATHNAME | File::FNM_EXTGLOB | File::FNM_DOTMATCH
         # 2026-11: for Prism 0.19 (Ruby 3.3), which has no `encoding: false`: each `:` or `=` after `coding` in a comment
-        # on the first line, or the second after a shebang, which Prism reads as the source's encoding.
-        MAGIC_ENCODING = /(?:\A(?:[ \t]*#![^\n]*\n)?[ \t]*#|(?!\A)\G)[^\n]*?coding[ \t\v\f\r]*\K[:=]/i
+        # on the first line, or the second after a shebang, which Prism reads as the source's encoding, even after a
+        # byte order mark.
+        MAGIC_ENCODING = /(?:\A\uFEFF?(?:[ \t]*#![^\n]*\n)?[ \t]*#|(?!\A)\G)[^\n]*?coding[ \t\v\f\r]*\K[:=]/i
         # 2026-11: tried rather than read from the version: Prism 0.19's FFI backend takes the option and ignores it.
         IGNORES_MAGIC_ENCODING = begin
           Prism.parse("# encoding: us-ascii\nCafé", encoding: false).value.slice.encoding == Encoding::UTF_8
