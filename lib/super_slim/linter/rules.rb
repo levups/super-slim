@@ -1089,6 +1089,7 @@ module SuperSlim
         RELATION_METHODS = %i[all order limit includes preload eager_load joins distinct first! last! take!].to_set.freeze
         # These too, unless the constant holds a value, which arrays and hashes answer as well.
         ENUMERABLE_METHODS = %i[find first last take sole count sum minimum maximum].to_set.freeze
+        # Anywhere in the chain, these return a fresh relation: `pluck` after them queries.
         SCOPE_METHODS = %i[all distinct reverse_order unscoped invert_where readonly lock strict_loading].to_set.freeze
         # Only with arguments: bare, `order` or `group` is more likely an association, and `select` filters an array.
         SCOPE_METHODS_WITH_ARGUMENTS = %i[order reorder limit offset includes preload eager_load references joins left_joins
@@ -1119,7 +1120,7 @@ module SuperSlim
           receiver = node.receiver
           return unless receiver
 
-          constant = receiver.is_a?(Prism::ConstantReadNode) || receiver.is_a?(Prism::ConstantPathNode)
+          constant = constant?(receiver)
           if QUERY_METHODS.include?(node.name)
             # `average` always names a column: `stats.average` is someone else's.
             return if node.name == :average && node.arguments.nil?
@@ -1139,7 +1140,7 @@ module SuperSlim
           loop do
             case receiver
             when Prism::ParenthesesNode
-              receiver = receiver.body.is_a?(Prism::StatementsNode) ? receiver.body.body.last : receiver.body
+              receiver = receiver.body&.body&.last
             when Prism::CallNode
               return false if receiver.receiver && (SCOPE_METHODS.include?(receiver.name) ||
                 (receiver.arguments && SCOPE_METHODS_WITH_ARGUMENTS.include?(receiver.name)))
@@ -1148,12 +1149,17 @@ module SuperSlim
             else break
             end
           end
-          return false if receiver.is_a?(Prism::ConstantReadNode) || receiver.is_a?(Prism::ConstantPathNode)
+          return false if constant?(receiver)
 
           node.arguments.nil? || node.arguments.arguments.all? do |argument|
             (argument.is_a?(Prism::SymbolNode) || argument.is_a?(Prism::StringNode)) &&
-              argument.unescaped.valid_encoding? && ATTRIBUTE_NAME.match?(argument.unescaped)
+              argument.unescaped.valid_encoding? && # `pick("\xff")` would raise in the match
+              ATTRIBUTE_NAME.match?(argument.unescaped)
           end
+        end
+
+        def constant?(node)
+          node.is_a?(Prism::ConstantReadNode) || node.is_a?(Prism::ConstantPathNode)
         end
 
         def labelled(constant, node)

@@ -469,7 +469,7 @@ class LinterTest < Minitest::Test
     source = <<~SLIM
       - @orders.each do |order|
         p = order.items.pick(:id) + line_item.order.items.pluck(:id)
-        p = user.group.posts.pluck(:id) + @posts.select(&:draft?).pluck(:id)
+        p = user.group.posts.pluck(:id) + @posts.select { |post| post.draft? }.pluck(:id)
       p = @posts.reverse_order.pluck(:id)
       p = @posts.left_outer_joins(:author).pick(:id)
       p = @posts.merge(Post.published).pluck(:id)
