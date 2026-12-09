@@ -481,6 +481,40 @@ class LinterTest < Minitest::Test
     assert_equal ["Pass `@café` to the partial as a local"], SuperSlim::Linter.new.call("cafés/_card.html.slim", variable).map(&:message)
   end
 
+  def test_database_queries_through_scopes_and_other_reads
+    linter = SuperSlim::Linter.new({"DatabaseQueries" => {"enabled" => true}})
+    source = <<~SLIM
+      p = Post.published.count
+      p = Post.group(:author_id).count.size
+      p = post.comments.async_count.value
+      p = post.comments.ids.size
+      - Post.find_by_sql(sql).each do |row|
+        p = row.title
+      p = Post.second
+      p = Post.left_joins(:comments).size
+      p = Post.unscoped.size
+      p = post.comments.calculate(:sum, :rating)
+      p = Post.count_by_sql(sql) + Post.left_outer_joins(:tags).size + Post.fifth! + Post.second_to_last
+      p = post.comments.load_async + post.comments.async_pluck(:id) + Comment.async_find_by_sql(sql)
+      p = Admin::Post.visible_to(user).recent.first + post.comments.calculate("AVERAGE", :rating)
+      p = Post.where(draft: true).count + Post.published.order(:title).first
+    SLIM
+    messages = linter.call("show.html.slim", source).map { |offense| "#{offense.lineno}: #{offense.message.split(" quer").first}" }
+    assert_equal ["1: `Post.published.count`", "2: `Post.group`", "3: `async_count`", "4: `ids`", "5: `Post.find_by_sql`",
+      "7: `Post.second`", "8: `Post.left_joins`", "9: `Post.unscoped`", "10: `calculate`",
+      "11: `Post.count_by_sql`, `Post.left_outer_joins`, `Post.fifth!`, `Post.second_to_last`",
+      "12: `load_async`, `async_pluck`, `Comment.async_find_by_sql`", "13: `Admin::Post.visible_to.recent.first`, `calculate`",
+      "14: `Post.where`, `Post.published.order`"], messages
+
+    clean = <<~SLIM
+      p = items.second + post.tags.fifth + Post::STATES.second + Post::STATES.keys.first
+      p = taxes.calculate(:vat, price) + calculator.calculate(total) + post.comments.calculate(:sum)
+      p = JSON.parse(json).first + I18n.available_locales.count + Date.current.all_week.first
+      p = ::Rails.application.config.x.first + Search.new(params).find(id) + Cache.instance.find(key)
+    SLIM
+    assert_empty linter.call("show.html.slim", clean)
+  end
+
   def test_conditionals_rubocop_would_rewrite
     source = <<~SLIM
       - if post.published?

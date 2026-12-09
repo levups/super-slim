@@ -1083,12 +1083,21 @@ module SuperSlim
       # Matched by method name: an off-by-default rule, since a few of these also run on arrays.
       class DatabaseQueries < Rule
         DEFAULTS = {enabled: false}.freeze
-        QUERY_METHODS = %i[where find_by find_by! find_sole_by pluck pick average exists? find_each find_in_batches in_batches].to_set.freeze
+        QUERY_METHODS = %i[where find_by find_by! find_sole_by pluck pick ids average exists? find_each find_in_batches in_batches
+          find_by_sql count_by_sql load_async async_count async_sum async_average async_minimum async_maximum async_pluck
+          async_pick async_ids async_find_by_sql async_count_by_sql].to_set.freeze
         # Called on a constant, these read a model's table: `Tag.order(:name)`. `first!` and the like are left alone
         # elsewhere, as `first` is: on records the controller loaded, they run no query.
-        RELATION_METHODS = %i[all order limit includes preload eager_load joins distinct first! last! take!].to_set.freeze
+        RELATION_METHODS = %i[all unscoped order group limit includes preload eager_load joins left_joins left_outer_joins distinct
+          first! last! take! second! third! fourth! fifth! forty_two! second_to_last! third_to_last!].to_set.freeze
         # These too, unless the constant holds a value, which arrays and hashes answer as well.
-        ENUMERABLE_METHODS = %i[find first last take sole count sum minimum maximum].to_set.freeze
+        ENUMERABLE_METHODS = %i[find first last take sole count sum minimum maximum
+          second third fourth fifth forty_two second_to_last third_to_last].to_set.freeze
+        CALCULATIONS = %w[count sum average minimum maximum].to_set.freeze
+        # Ruby's and Rails' own classes, whose calls return values: `JSON.parse(json).first`, `I18n.available_locales.count`.
+        NOT_MODELS = %w[Array Date DateTime Dir ENV ERB File Hash I18n JSON Rails Range String Time URI YAML].to_set.freeze
+        # An object the class builds is not its table: `Search.new(params).find(id)`, `Cache.instance.find(key)`.
+        CONSTRUCTORS = %i[new instance].to_set.freeze
         CAPITALS = /\A\p{Lu}[\p{Lu}\d_]*\z/
 
         def offenses(document, _source)
@@ -1114,20 +1123,54 @@ module SuperSlim
           receiver = node.receiver
           return unless receiver
 
-          constant = receiver.is_a?(Prism::ConstantReadNode) || receiver.is_a?(Prism::ConstantPathNode)
-          if QUERY_METHODS.include?(node.name)
+          constant = constant?(receiver)
+          if QUERY_METHODS.include?(node.name) || node.name == :calculate
             # `average` always names a column: `stats.average` is someone else's.
             return if node.name == :average && node.arguments.nil?
+            return if node.name == :calculate && !calculation?(node)
 
             constant ? labelled(receiver, node) : node.name.to_s
           elsif constant && (RELATION_METHODS.include?(node.name) ||
               (ENUMERABLE_METHODS.include?(node.name) && !(value?(receiver) && enumerable_call?(node))))
             labelled(receiver, node)
+          elsif (RELATION_METHODS.include?(node.name) || ENUMERABLE_METHODS.include?(node.name)) && (model, scopes = scoped_model(receiver))
+            labelled(model, node, scopes)
           end
         end
 
-        def labelled(constant, node)
-          (path = constant_path(constant)) ? "#{path}.#{node.name}" : node.name.to_s
+        # `Post.published` and the like: the scopes and class methods a model calls by the app's own names, back to
+        # the model. Nil when one of them is reported already (`Post.where(a: 1).count` is one query, `Post.where`).
+        def scoped_model(receiver)
+          scopes = []
+          while receiver.is_a?(Prism::CallNode)
+            return if CONSTRUCTORS.include?(receiver.name) || query(receiver)
+
+            scopes.unshift(receiver.name)
+            receiver = receiver.receiver
+          end
+          [receiver, scopes] if constant?(receiver) && !value?(receiver) && !NOT_MODELS.include?(root_name(receiver))
+        end
+
+        def root_name(constant)
+          constant = constant.parent while constant.is_a?(Prism::ConstantPathNode) && constant?(constant.parent)
+          constant_name(constant)
+        end
+
+        # `calculate(:sum, :rating)`: the operations Rails knows, so that `taxes.calculate(:vat, price)` passes.
+        def calculation?(node)
+          arguments = node.arguments&.arguments
+          return false unless arguments&.size == 2
+
+          operation = arguments.first
+          (operation.is_a?(Prism::SymbolNode) || operation.is_a?(Prism::StringNode)) && CALCULATIONS.include?(operation.unescaped.downcase)
+        end
+
+        def constant?(node)
+          node.is_a?(Prism::ConstantReadNode) || node.is_a?(Prism::ConstantPathNode)
+        end
+
+        def labelled(constant, node, scopes = [])
+          (path = constant_path(constant)) ? [path, *scopes, node.name].join(".") : node.name.to_s
         end
 
         # `Post::Comment` from its nodes, without the line breaks and comments written after a `::`; nil under a
