@@ -1088,7 +1088,7 @@ module SuperSlim
         # elsewhere, as `first` is: on records the controller loaded, they run no query.
         RELATION_METHODS = %i[all order limit includes preload eager_load joins distinct first! last! take!].to_set.freeze
         # These too, unless the constant holds a value, which arrays and hashes answer as well.
-        ENUMERABLE_METHODS = %i[find first last take sole count sum minimum maximum pluck pick].to_set.freeze
+        ENUMERABLE_METHODS = %i[find first last take sole count sum minimum maximum].to_set.freeze
         # `select` is left out: with a block, it filters an array.
         SCOPE_METHODS = %i[all order reorder limit offset includes preload eager_load joins left_joins distinct unscope].to_set.freeze
         CAPITALS = /\A\p{Lu}[\p{Lu}\d_]*\z/
