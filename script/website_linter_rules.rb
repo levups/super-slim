@@ -139,9 +139,11 @@ WHY_BY_RULE = {
   "DatabaseQueries" => "A query written in a template runs while the page renders, out of sight of the controller, " \
     "and is easily repeated for each item of a list. Calls are matched by name, so a few may run on arrays: " \
     "turn the rule on with `include:`, or silence a line with the disable comment. " \
+    "`first`, `last`, `pluck`, `pick` and the like are flagged only on a model (`Post.pluck(:id)`): " \
+    "on records the controller loaded, Rails answers them without a query. " \
     "A constant in capitals holds a value, not a model, when it sits in a namespace or has an underscore " \
-    "(`Post::STATES.first`, `MAX_SIZES.last`), even one holding a relation: `first`, `count`, `find` with a block and the like " \
-    "pass on it, `order`, `where` or `pluck` are still flagged. Alone, it names a model (`FAQ.count`).",
+    "(`Post::STATES.first`, `MAX_SIZES.last`), even one holding a relation: `first`, `pluck`, `find` with a block and the like " \
+    "pass on it, `order` or `where` are still flagged. Alone, it names a model (`FAQ.count`).",
   "SlimSyntax" => "SuperSlim reads these lines, Slim does not. Brakeman parses templates with Slim: " \
     "it reports such a template as an error and checks none of its Ruby.",
   "EmbeddedEngines" => "Inline JavaScript and CSS are sent again with every page, cached nowhere, " \
@@ -234,7 +236,7 @@ SUMMARY_BY_RULE = {
   "InlineStyles" => "No `style` attributes",
   "InlineEventHandlers" => "No `onclick`, `onchange` and other `on*` attributes",
   "UnescapedOutput" => "No output that skips HTML escaping",
-  "DatabaseQueries" => "No `where`, `find_by`, `pluck` or `Model.all` in templates",
+  "DatabaseQueries" => "No `where`, `find_by`, `exists?` or `Model.all` in templates",
   "SlimSyntax" => "Only lines Slim and Brakeman can read",
   "EmbeddedEngines" => "No `javascript:` or `css:` blocks you forbid",
   "HardcodedText" => "Text goes through translations",

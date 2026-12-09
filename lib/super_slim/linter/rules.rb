@@ -1083,12 +1083,12 @@ module SuperSlim
       # Matched by method name: an off-by-default rule, since a few of these also run on arrays.
       class DatabaseQueries < Rule
         DEFAULTS = {enabled: false}.freeze
-        QUERY_METHODS = %i[where find_by find_by! find_sole_by pluck pick average exists? find_each find_in_batches in_batches].to_set.freeze
+        QUERY_METHODS = %i[where find_by find_by! find_sole_by average exists? find_each find_in_batches in_batches].to_set.freeze
         # Called on a constant, these read a model's table: `Tag.order(:name)`. `first!` and the like are left alone
         # elsewhere, as `first` is: on records the controller loaded, they run no query.
         RELATION_METHODS = %i[all order limit includes preload eager_load joins distinct first! last! take!].to_set.freeze
         # These too, unless the constant holds a value, which arrays and hashes answer as well.
-        ENUMERABLE_METHODS = %i[find first last take sole count sum minimum maximum].to_set.freeze
+        ENUMERABLE_METHODS = %i[find first last take sole count sum minimum maximum pluck pick].to_set.freeze
         CAPITALS = /\A\p{Lu}[\p{Lu}\d_]*\z/
 
         def offenses(document, _source)
