@@ -1115,8 +1115,8 @@ module SuperSlim
           receiver = node.receiver
           return unless receiver
 
-          constant = receiver.is_a?(Prism::ConstantReadNode) || receiver.is_a?(Prism::ConstantPathNode)
-          if QUERY_METHODS.include?(node.name) || ((node.name == :pluck || node.name == :pick) && !attribute_names?(node))
+          constant = constant?(receiver)
+          if QUERY_METHODS.include?(node.name) || ((node.name == :pluck || node.name == :pick) && !answered_from_records?(receiver, node))
             # `average` always names a column: `stats.average` is someone else's.
             return if node.name == :average && node.arguments.nil?
 
@@ -1128,11 +1128,18 @@ module SuperSlim
         end
 
         # Rails answers `pluck` and `pick` from loaded records only when they name attributes: `pluck("authors.name")`
-        # or `pluck(Arel.sql("COUNT(*)"))` queries anyway.
-        def attribute_names?(node)
+        # or `pluck(Arel.sql("COUNT(*)"))` queries anyway. A scope called on a model is never loaded: `Post.published`.
+        def answered_from_records?(receiver, node)
+          return false if receiver.is_a?(Prism::CallNode) && constant?(receiver.receiver) && !value?(receiver.receiver)
+
           node.arguments.nil? || node.arguments.arguments.all? do |argument|
-            (argument.is_a?(Prism::SymbolNode) || argument.is_a?(Prism::StringNode)) && ATTRIBUTE_NAME.match?(argument.unescaped)
+            (argument.is_a?(Prism::SymbolNode) || argument.is_a?(Prism::StringNode)) &&
+              argument.unescaped.valid_encoding? && ATTRIBUTE_NAME.match?(argument.unescaped)
           end
+        end
+
+        def constant?(node)
+          node.is_a?(Prism::ConstantReadNode) || node.is_a?(Prism::ConstantPathNode)
         end
 
         def labelled(constant, node)
