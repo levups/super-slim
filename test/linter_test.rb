@@ -1,6 +1,7 @@
 # frozen_string_literal: true
 
 require "minitest/autorun"
+require "timeout"
 require "super_slim"
 require "super_slim/linter"
 
@@ -511,8 +512,15 @@ class LinterTest < Minitest::Test
       p = taxes.calculate(:vat, price) + calculator.calculate(total) + post.comments.calculate(:sum)
       p = JSON.parse(json).first + I18n.available_locales.count + Date.current.all_week.first
       p = ::Rails.application.config.x.first + Search.new(params).find(id) + Cache.instance.find(key)
+      p = ActiveSupport::TimeZone.us_zones.first + Set[1, 2].first + Thread.current[:locales].first
     SLIM
     assert_empty linter.call("show.html.slim", clean)
+
+    invalid = "p = post.comments.calculate(\"\\xFF\", :rating) + Post.count\n"
+    assert_equal ["`Post.count` queries"], linter.call("show.html.slim", invalid).map { _1.message.split(" the").first }
+    long_chain = "p = Post.published#{".count" * 40}\n"
+    offenses = Timeout.timeout(5) { linter.call("show.html.slim", long_chain) }
+    assert_equal ["`Post.published.count` queries"], offenses.grep(->(offense) { offense.rule == "DatabaseQueries" }).map { _1.message.split(" the").first }
   end
 
   def test_conditionals_rubocop_would_rewrite

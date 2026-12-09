@@ -143,7 +143,7 @@ WHY_BY_RULE = {
     "(`Post::STATES.first`, `MAX_SIZES.last`), even one holding a relation: `first`, `count`, `find` with a block and the like " \
     "pass on it, `order`, `where` or `pluck` are still flagged. Alone, it names a model (`FAQ.count`). " \
     "Scopes and class methods keep the model's calls in sight (`Post.published.count`), except after `new` or `instance` " \
-    "and on Ruby's and Rails' own classes (`JSON`, `Date`, `I18n`, `Rails`…): a class method returning an array or a hash " \
+    "and on the most common of Ruby's and Rails' own classes (`JSON`, `Date`, `I18n`, `Rails`…): a class method returning an array or a hash " \
     "(an enum's `Post.statuses.first`) is flagged all the same.",
   "SlimSyntax" => "SuperSlim reads these lines, Slim does not. Brakeman parses templates with Slim: " \
     "it reports such a template as an error and checks none of its Ruby.",

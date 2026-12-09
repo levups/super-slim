@@ -1095,7 +1095,8 @@ module SuperSlim
           second third fourth fifth forty_two second_to_last third_to_last].to_set.freeze
         CALCULATIONS = %w[count sum average minimum maximum].to_set.freeze
         # Ruby's and Rails' own classes, whose calls return values: `JSON.parse(json).first`, `I18n.available_locales.count`.
-        NOT_MODELS = %w[Array Date DateTime Dir ENV ERB File Hash I18n JSON Rails Range String Time URI YAML].to_set.freeze
+        NOT_MODELS = %w[ActiveSupport Array CSV Date DateTime Dir ENV ERB File Hash I18n JSON Pathname Rails Range Regexp Set String
+          Thread Time URI YAML].to_set.freeze
         # An object the class builds is not its table: `Search.new(params).find(id)`, `Cache.instance.find(key)`.
         CONSTRUCTORS = %i[new instance].to_set.freeze
         CAPITALS = /\A\p{Lu}[\p{Lu}\d_]*\z/
@@ -1141,7 +1142,8 @@ module SuperSlim
         end
 
         # `Post.published` and the like: the scopes and class methods a model calls by the app's own names, back to
-        # the model. Nil when one of them is reported already (`Post.where(a: 1).count` is one query, `Post.where`).
+        # the model. Nil when one of them is reported already (`Post.where(a: 1).count` is one query, `Post.where`):
+        # on a model, any listed name is, so the walk need not call `query` on the chain again.
         def scoped_model(receiver)
           model = receiver
           model = model.receiver while model.is_a?(Prism::CallNode)
@@ -1149,7 +1151,9 @@ module SuperSlim
 
           scopes = []
           until receiver.equal?(model)
-            return if CONSTRUCTORS.include?(receiver.name) || query(receiver)
+            name = receiver.name
+            return if CONSTRUCTORS.include?(name) || RELATION_METHODS.include?(name) || ENUMERABLE_METHODS.include?(name) ||
+              (QUERY_METHODS.include?(name) && query(receiver))
 
             scopes << receiver.name
             receiver = receiver.receiver
@@ -1168,7 +1172,7 @@ module SuperSlim
           return false unless arguments&.size == 2
 
           operation = arguments.first
-          (operation.is_a?(Prism::SymbolNode) || operation.is_a?(Prism::StringNode)) && CALCULATIONS.include?(operation.unescaped.downcase)
+          (operation.is_a?(Prism::SymbolNode) || operation.is_a?(Prism::StringNode)) && CALCULATIONS.include?(operation.unescaped.b.downcase)
         end
 
         def constant?(node)
