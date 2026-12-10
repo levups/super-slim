@@ -109,7 +109,9 @@ class RactorTest < Minitest::Test
   # Nothing else loaded on the main Ractor first: whatever is left to autoload, such as Set, loads in the Ractor.
   def test_formats_in_a_ractor_of_a_fresh_process
     skip_unless_ractors_can_escape_and_parse
-    assert_equal SuperSlim::Formatter.call(NEGATED_IF).inspect, in_fresh_ractor("SuperSlim::Formatter.call(#{NEGATED_IF.dump})")
+    # 2026-11: Ruby 3.3 can't autoload outside the main Ractor, so the README asks it to require the formatter first.
+    assert_equal SuperSlim::Formatter.call(NEGATED_IF).inspect,
+      in_fresh_ractor("SuperSlim::Formatter.call(#{NEGATED_IF.dump})", *("super_slim/formatter" if RUBY_VERSION < "3.4"))
   end
 
   def test_lints_in_a_ractor_of_a_fresh_process
@@ -121,13 +123,11 @@ class RactorTest < Minitest::Test
 
   private
 
-  # 2026-11: Ruby 3.3 can't autoload outside the main Ractor, so the README asks it to require the formatter first.
   def in_fresh_ractor(code, *features)
     script = <<~RUBY
       Warning[:experimental] = false
       require "super_slim"
       #{features.map { "require #{_1.dump}" }.join("\n")}
-      require "super_slim/formatter" if RUBY_VERSION < "3.4"
       ractor = Ractor.new { #{code} }
       p(ractor.respond_to?(:value) ? ractor.value : ractor.take)
     RUBY

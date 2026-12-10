@@ -4,6 +4,8 @@
 require "pathname"
 require "yaml"
 require_relative "../super_slim"
+# 2026-12: the linter uses the formatter, which Ruby 3.3 can't autoload outside the main Ractor.
+require_relative "formatter"
 
 module SuperSlim
   class Linter
