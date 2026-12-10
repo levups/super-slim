@@ -202,6 +202,16 @@ class FormatterTest < Minitest::Test
     assert_wraps %(= some_long_helper_name \\\n  "first argument",\n  second\n), %(= some_long_helper_name "first argument", second\n), max_line_length: 40
   end
 
+  def test_leaves_code_whole_when_its_head_passes_the_limit_and_its_arguments_fit_one_line
+    source = %(p\n  = label(post.created_at).sub("aa", "a").sub("bb", "b").sub("cc", "c")\n= post.author.published_posts.recent.where(title: 1, b: 2)\n) +
+      %(= post.author(alice).published_posts.where(foo(1, 2))\n= link_to_the_edit_page_of_the_post_by_alice(post, author)\n) +
+      %(= post.author_of_the_post_by_alice.each_slice("aaaaaaaaaaaaaaaaaaaaaaaaa", b) do |x|\n  p = x\n)
+
+    assert_wraps source, source, max_line_length: 40
+    assert_wraps %(= post.author(alice).published_posts.select(\\\n  :title,\n  :body,\n  :created_at,\n  :author_id)\n),
+      %(= post.author(alice).published_posts.select(:title, :body, :created_at, :author_id)\n), max_line_length: 40
+  end
+
   def test_spreads_the_only_argument_when_it_is_a_call_or_a_hash
     assert_wraps %(= render Card.new(\\\n  title: post.title,\n  body: post.body)\n), %(= render Card.new(title: post.title, body: post.body)\n)
     assert_wraps %(= render({\\\n  partial: "a/partial",\n  locals: {post: post}})\n), %(= render({partial: "a/partial", locals: {post: post}})\n), max_line_length: 20
