@@ -486,6 +486,12 @@ class LinterTest < Minitest::Test
       p = Report.calculate(params).pluck(:id) + where(draft: true).pluck(:id) + find_by(id: 1).comments.ids
       p = @posts.find(params[:id]).comments.pluck(:id) + @q.result.ids + @posts.find { _1.draft? }.comments.pick(:id)
       p = @posts.accessible_by(current_ability).pluck(:id)
+      p = @posts.find_signed(token).comments.ids + @author.posts.find_by_slug!(slug).comments.pluck(:id)
+      p = @posts.find_or_initialize_by(slug: slug).comments.ids + @posts.first_or_create.comments.pick(:id)
+      p = @post.comments.first!.replies.ids + @posts.take!.comments.pick(:id)
+      p = @posts.pick("1")
+      p = @posts.where(draft: true).pluck(:id)
+      p = Report.calculate(params).pluck(:id)
       ruby:
         ids = @posts.map { |post| post.comments.pick(:id) } + @posts.map { _1.comments.pick(:id) }
         ids = @posts.map { it.comments.pick(:id) }
@@ -493,7 +499,8 @@ class LinterTest < Minitest::Test
     messages = linter.call("show.html.slim", source).map { |offense| "#{offense.lineno}: #{offense.message.split(" quer").first}" }
     assert_equal ["4: `pluck`", "5: `pick`", "6: `pluck`", "7: `pluck`", "8: `pluck`, `pick`", "9: `pluck`, `pick`",
       "10: `pluck`", "12: `ids`", "13: `pluck`, `pick`, `ids`", "14: `pluck`, `pick`, `where`",
-      "15: `ids`, `pluck`, `pick`", "16: `pluck`, `ids`", "17: `pluck`, `ids`", "18: `pluck`"], messages
+      "15: `ids`, `pluck`, `pick`", "16: `pluck`, `ids`", "17: `pluck`, `ids`", "18: `pluck`",
+      "19: `ids`, `pluck`", "20: `ids`, `pick`", "22: `pick`", "23: `where`", "24: `pluck`"], messages
   end
 
   def test_database_queries_names_the_constant_as_written_in_code

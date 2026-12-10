@@ -1096,14 +1096,16 @@ module SuperSlim
         ARGUMENT_METHODS = %i[order reorder group regroup limit offset includes preload eager_load references joins left_joins
           left_outer_joins unscope select reselect rewhere having merge or and extending annotate create_with optimizer_hints
           with with_recursive].to_set.freeze
-        # Anywhere in the chain, these return a fresh relation, unloaded records or the model itself: `pluck` after them
-        # queries, even on loaded records.
-        SCOPE_METHODS = (RELATION_METHODS | ARGUMENT_METHODS | %i[reverse_order invert_where readonly lock strict_loading
-          excluding without except only from in_order_of reset reload spawn dup clone scope default_scoped extract_associated
-          page per paginate result accessible_by class model klass base_class]).freeze
+        # Anywhere in the chain, these return a fresh relation, a record read from the table or the model itself: `pluck`
+        # after them queries, even on loaded records. `first!` and the like answer from loaded records, as `first` does.
+        SCOPE_METHODS = (RELATION_METHODS.grep_v(/!\z/).to_set | ARGUMENT_METHODS | %i[reverse_order invert_where readonly
+          lock strict_loading excluding without except only from in_order_of reset reload spawn dup clone scope default_scoped
+          extract_associated page per paginate result accessible_by class model klass base_class find_signed find_signed!
+          find_by_token_for find_by_token_for! find_or_create_by find_or_create_by! find_or_initialize_by create_or_find_by
+          create_or_find_by! first_or_create first_or_create! first_or_initialize]).freeze
         # Reported only with the right arguments: a query `pluck` follows may be someone else's `average` or `calculate`.
         MAYBE_QUERIES = %i[average async_average calculate].to_set.freeze
-        # Types, not classes: Prism 0.19 has no `ItLocalVariableReadNode`, it reads `it` as a call.
+        # 2026-12: types, not classes: Prism 0.19 has no `ItLocalVariableReadNode`, it reads `it` as a call.
         RECORDS_ROOT_TYPES = %i[instance_variable_read_node local_variable_read_node it_local_variable_read_node self_node].to_set.freeze
         # These too, unless the constant holds a value, which arrays and hashes answer as well.
         ENUMERABLE_METHODS = %i[find first last take sole count sum minimum maximum
@@ -1124,7 +1126,7 @@ module SuperSlim
         # Where a scope chain stops: a listed name is reported already (`Post.where(a: 1).count` is one query, `Post.where`).
         CHAIN_STOPS = (NOT_SCOPES | QUERY_METHODS | RELATION_METHODS | ENUMERABLE_METHODS).freeze
         CAPITALS = /\A\p{Lu}[\p{Lu}\d_]*\z/
-        ATTRIBUTE_NAME = /\A\w+\z/
+        ATTRIBUTE_NAME = /\A[a-z_]\w*\z/i
 
         def offenses(document, _source)
           calls_by_lineno = Hash.new { |hash, lineno| hash[lineno] = [] }
@@ -1186,8 +1188,9 @@ module SuperSlim
               break
             end
             return false if receiver.receiver && SCOPE_METHODS.include?(receiver.name) && !attribute_read?(receiver)
-            # `find(id)` reads a record from the table, whose associations aren't loaded; `find { }` is Enumerable's.
-            return false if receiver.name == :find && receiver.block.nil? && receiver.arguments
+            # `find(id)` and `find_by_slug(slug)` read a record from the table, whose associations aren't loaded;
+            # `find { }` is Enumerable's.
+            return false if (receiver.name == :find && receiver.block.nil? && receiver.arguments) || receiver.name.start_with?("find_by_")
 
             receiver = unparenthesized(receiver.receiver)
           end
