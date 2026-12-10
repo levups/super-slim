@@ -494,6 +494,8 @@ class LinterTest < Minitest::Test
       p = Report.calculate(params).pluck(:id)
       p = @posts.with_attached_cover.pluck(:id) + @posts.with_rich_text_body_and_embeds.ids
       p = @posts.with_all_rich_text.pick(:id)
+      p = @comment.commentable_type.constantize.pluck(:title) + params[:type].safe_constantize.ids
+      p = @post.images.with_all_variant_records.ids + @blobs.unattached.pick(:id)
       ruby:
         ids = @posts.map { |post| post.comments.pick(:id) } + @posts.map { _1.comments.pick(:id) }
         ids = @posts.map { it.comments.pick(:id) }
@@ -503,7 +505,7 @@ class LinterTest < Minitest::Test
       "10: `pluck`", "12: `ids`", "13: `pluck`, `pick`, `ids`", "14: `pluck`, `pick`, `where`",
       "15: `ids`, `pluck`, `pick`", "16: `pluck`, `ids`", "17: `pluck`, `ids`", "18: `pluck`",
       "19: `ids`, `pluck`", "20: `ids`, `pick`", "22: `pick`", "23: `where`", "24: `pluck`",
-      "25: `pluck`, `ids`", "26: `pick`"], messages
+      "25: `pluck`, `ids`", "26: `pick`", "27: `pluck`, `ids`", "28: `ids`, `pick`"], messages
   end
 
   def test_database_queries_names_the_constant_as_written_in_code

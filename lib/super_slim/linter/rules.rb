@@ -1102,7 +1102,8 @@ module SuperSlim
           lock strict_loading excluding without except only from in_order_of reset reload spawn dup clone scope default_scoped
           extract_associated page per paginate result accessible_by class model klass base_class find_signed find_signed!
           find_by_token_for find_by_token_for! find_or_create_by find_or_create_by! find_or_initialize_by create_or_find_by
-          create_or_find_by! first_or_create first_or_create! first_or_initialize with_all_rich_text]).freeze
+          create_or_find_by! first_or_create first_or_create! first_or_initialize with_all_rich_text with_all_variant_records
+          unattached constantize safe_constantize]).freeze
         # Reported only with the right arguments: a query `pluck` follows may be someone else's `average` or `calculate`.
         MAYBE_QUERIES = %i[average async_average calculate].to_set.freeze
         # 2026-12: types, not classes: Prism 0.19 has no `ItLocalVariableReadNode`, it reads `it` as a call.
