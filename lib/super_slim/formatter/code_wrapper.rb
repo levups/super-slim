@@ -115,18 +115,28 @@ module SuperSlim
       def spread(node, first, last, prefix, indent)
         items = node.is_a?(Prism::CallNode) ? self.class.arguments_of(node) : node.elements
         # `hint: -> do` ends past the line, with the children of the line.
-        return if self.class.end_offset(items.last) > CODE_OFFSET + @code.bytesize
+        items_end = self.class.end_offset(items.last)
+        return if items_end > CODE_OFFSET + @code.bytesize
 
         item_indent = indent + (" " * INDENT_WIDTH)
-        head = prefix + slice(first, node.opening_loc&.end_offset || items.first.location.start_offset)
-        tail = slice(node.closing_loc&.start_offset || self.class.end_offset(items.last), last)
+        head_end = node.opening_loc&.end_offset || items.first.location.start_offset
+        head = prefix + slice(first, head_end)
+        tail = slice(node.closing_loc&.start_offset || items_end, last)
         # The last item carries what closes the node: brackets, a block, a method called on the spread array.
         suffixes = items.map { _1.equal?(items.last) ? tail : "," }
         first_lines = item_lines(items.first, head, item_indent, suffixes.first)
-        # A first item that passes the limit after the head goes to a line of its own, after a backslash.
+        # A first item that passes the limit after the head goes to a line of its own, after a backslash. Code stays
+        # whole when its head passes the limit and its items fit one line with their closing bracket: only a
+        # backslash would cut it.
         if first_lines.first.size > @max_line_length && !head.strip.empty?
           backslash = head.match?(Parser::OPENING_BRACKET_AT_LINE_END) ? "\\" : " \\"
-          first_lines = ["#{head.rstrip}#{backslash}", *item_lines(items.first, item_indent, item_indent, suffixes.first)]
+          head_line = "#{head.rstrip}#{backslash}"
+          if head_line.size > @max_line_length
+            arguments = slice(head_end, node.closing_loc&.end_offset || items_end)
+            return if item_indent.size + arguments.size <= @max_line_length
+          end
+
+          first_lines = [head_line, *item_lines(items.first, item_indent, item_indent, suffixes.first)]
         end
         *lines, last_line = first_lines + items.zip(suffixes).drop(1).flat_map { |item, suffix| item_lines(item, item_indent, item_indent, suffix) }
         lines + closing_lines(last_line, tail, item_indent)

@@ -380,6 +380,7 @@ class LinterTest < Minitest::Test
     assert_offenses [], read_everywhere, path: "_card.html.slim"
     assert_offenses ["UnusedLocals:1"], "/# locals: (post:)\n\n= render \"card\", post: 1\n", path: "_card.html.slim"
     assert_offenses [], "/# locals: (post:)\n\n= local_assigns[:post]\n", path: "_card.html.slim"
+    assert_offenses ["Zwsp:3"], "/# locals: (café:)\nruby:\n  \uFEFF# encoding: us-ascii\n  x = café\n", path: "_card.html.slim"
   end
 
   def test_unused_locals_reads_ruby_wherever_the_partial_holds_it
@@ -461,7 +462,7 @@ class LinterTest < Minitest::Test
     assert_equal ["1: `Post.first!`", "2: `average`", "3: `Post.preload`, `Post.eager_load`, `Post.distinct`",
       "4: `Post.take`, `Post::IDS.take`", "5: `Post.sole`", "7: `Post.last!`, `Post.take!`, `find_sole_by`",
       "9: `Post.pluck`, `Admin::Post.pick`, `Post::STATES.pluck`", "10: `pluck`, `pick`", "11: `pluck`, `pick`", "12: `pick`",
-      "13: `pluck`, `pick`", "14: `pluck`"], messages
+      "13: `Tag.popular.order`, `pluck`, `pick`", "14: `pluck`"], messages
   end
 
   def test_database_queries_pluck_on_a_relation_the_template_narrows
@@ -477,17 +478,19 @@ class LinterTest < Minitest::Test
       p = (Post.published).pluck(:id) + (@posts.order(:title)).pick(:id)
       p = @posts.annotate("list").pluck(:id) + @posts.create_with(draft: true).pick(:id)
       p = (@posts.presence || Post.published).pluck(:id)
+      p = @posts.ids + self.posts.pluck(:id) + (@posts).pick(:id) + (@posts.to_a - hidden).pluck(:id)
+      p = @posts.order(:title).ids
       ruby:
         ids = @posts.map { |post| post.comments.pick(:id) } + @posts.map { _1.comments.pick(:id) }
         ids = @posts.map { it.comments.pick(:id) }
     SLIM
     messages = linter.call("show.html.slim", source).map { |offense| "#{offense.lineno}: #{offense.message.split(" quer").first}" }
     assert_equal ["4: `pluck`", "5: `pick`", "6: `pluck`", "7: `pluck`", "8: `pluck`, `pick`", "9: `pluck`, `pick`",
-      "10: `pluck`"], messages
+      "10: `pluck`", "12: `ids`"], messages
   end
 
   def test_database_queries_names_the_constant_as_written_in_code
-    linter = SuperSlim::Linter.new({"DatabaseQueries" => {"enabled" => true}})
+    linter = SuperSlim::Linter.new({"DatabaseQueries" => {"enabled" => true}, "Zwsp" => {"enabled" => false}})
     source = <<~SLIM
       ruby:
         count = Post:: # the posts
@@ -501,7 +504,8 @@ class LinterTest < Minitest::Test
     assert_equal ["`Post::Comment.count`", "`::Post::Comment.where`", "`where`", "`self::Comment.where`"], messages
 
     ["# encoding: us-ascii", "# encoding: euc-jp", "# encoding : us-ascii", "#\t-*- coding : euc-jp -*-", "# coding\v: us-ascii",
-      "# -*- coding: utf-8; coding: us-ascii -*-", "#!/usr/bin/env ruby\n  # encoding: euc-jp"].each do |comment|
+      "# -*- coding: utf-8; coding: us-ascii -*-", "#!/usr/bin/env ruby\n  # encoding: euc-jp", "\uFEFF# encoding: us-ascii",
+      "\uFEFF#!/usr/bin/env ruby\n  # encoding: euc-jp"].each do |comment|
       source = "ruby:\n  #{comment}\n  x = Café::Été.count\n  y = Café.where(a: 1)\n"
       messages = linter.call("show.html.slim", source).map { _1.message.split(" quer").first }
       assert_equal ["`Café::Été.count`", "`Café.where`"], messages, comment
@@ -510,6 +514,62 @@ class LinterTest < Minitest::Test
     assert_equal ["`Café.count`"], linter.call("show.html.slim", vim).map { _1.message.split(" quer").first }
     variable = "ruby:\n  # encoding: euc-jp\n  x = @café\n"
     assert_equal ["Pass `@café` to the partial as a local"], SuperSlim::Linter.new.call("cafés/_card.html.slim", variable).map(&:message)
+  end
+
+  def test_database_queries_through_scopes_and_other_reads
+    linter = SuperSlim::Linter.new({"DatabaseQueries" => {"enabled" => true}})
+    source = <<~SLIM
+      p = Post.published.count
+      p = Post.group(:author_id).count.size
+      p = post.comments.async_count.value
+      p = post.comments.order(:id).ids.size
+      - Post.find_by_sql(sql).each do |row|
+        p = row.title
+      p = Post.second
+      p = Post.left_joins(:comments).size
+      p = Post.unscoped.size
+      p = post.comments.calculate(:sum, :rating)
+      p = Post.count_by_sql(sql) + Post.left_outer_joins(:tags).size + Post.fifth! + Post.second_to_last
+      p = post.comments.load_async + post.comments.async_pluck(:id) + Comment.async_find_by_sql(sql)
+      p = Admin::Post.visible_to(user).recent.first + post.comments.calculate("AVERAGE", :rating)
+      p = Post.where(draft: true).count + Post.published.order(:title).first
+      p = Data::Export.recent.first + post.comments.calculate(:sum, :"\#{currency}_cents")
+      p = Post.calculate(:sum, "\#{currency}_cents")
+      p = (Post.published).count + (Post.published).recent.first + (Post).first + Post.√.first
+    SLIM
+    messages = linter.call("show.html.slim", source).map { |offense| "#{offense.lineno}: #{offense.message.split(" quer").first}" }
+    assert_equal ["1: `Post.published.count`", "2: `Post.group`", "3: `async_count`", "4: `ids`", "5: `Post.find_by_sql`",
+      "7: `Post.second`", "8: `Post.left_joins`", "9: `Post.unscoped`", "10: `calculate`",
+      "11: `Post.count_by_sql`, `Post.left_outer_joins`, `Post.fifth!`, `Post.second_to_last`",
+      "12: `load_async`, `async_pluck`, `Comment.async_find_by_sql`", "13: `Admin::Post.visible_to.recent.first`, `calculate`",
+      "14: `Post.where`, `Post.published.order`", "15: `Data::Export.recent.first`, `calculate`", "16: `Post.calculate`",
+      "17: `Post.published.count`, `Post.published.recent.first`, `Post.first`, `Post.√.first`"], messages
+
+    clean = <<~SLIM
+      p = items.second + post.tags.fifth + Post::STATES.second + Post::STATES.keys.first
+      p = taxes.calculate(:vat, price) + calculator.calculate(total) + post.comments.calculate(:sum)
+      p = JSON.parse(json).first + I18n.available_locales.count + Date.current.all_week.first
+      p = ::Rails.application.config.x.first + Search.new(params).find(id) + Cache.instance.find(key)
+      p = ActiveSupport::TimeZone.us_zones.first + Set[1, 2].first + Thread.current[:locales].first
+      p = SecureRandom.hex(8).first(4) + Nokogiri::HTML(post.body).css("img").first + COUNTRIES.keys.first
+      p = Report.call(params).first + Post.build.comments.count + Post.cache[:ids].first
+      p = Current.user.name.first + Nokogiri::HTML::DocumentFragment.parse(html).css("img").first + Base64.encode64(x).first
+      p = Plan.current.limit + Current.group + Cart.current.order.total + Post.published.includes
+      p = Post.cache.fetch(:ids).first + Post.cache.dig(:a, :b).first + Post.cache.values_at(:a).first
+      p = Post.model_name.human.first + Post.human_attribute_name(:title).first + Post.column_names.first + Post.name.first
+      p = Mime::Type.lookup(ext).first + Rack::Utils.parse_query(q).keys.first + Post.columns.first
+      p = Post.reflect_on_all_associations.first + Post.columns_hash.keys.first + Post.reflect_on_association(:a).name.first
+      p = stats.calculate(:average, scores) + stats.async_average
+      p = (Post.published.to_a - hidden).first + (Post.statuses.keys - ["draft"]).first + (!Post.closed).first
+      p = (Post.current = user).first
+    SLIM
+    assert_empty linter.call("show.html.slim", clean)
+
+    bom = "ruby:\n  ﻿# encoding: euc-jp\n  x = Café.publié.first\n"
+    assert_equal ["`Café.publié.first` queries"], linter.call("show.html.slim", bom).filter_map { _1.message.split(" the").first if _1.rule == "DatabaseQueries" }
+
+    invalid = "p = post.comments.calculate(\"\\xFF\", :rating) + Post.count\n"
+    assert_equal ["`Post.count` queries"], linter.call("show.html.slim", invalid).map { _1.message.split(" the").first }
   end
 
   def test_conditionals_rubocop_would_rewrite

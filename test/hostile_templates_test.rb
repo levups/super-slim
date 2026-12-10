@@ -31,6 +31,10 @@ class HostileTemplatesTest < Minitest::Test
   def test_long_lines_and_deep_nesting_lint_in_linear_time
     assert_fast { SuperSlim::Linter.new.call("t.slim", "p é #{"a=\"é\" " * 40_000}\n") }
     assert_fast { SuperSlim::Linter.new.call("t.slim", ("A: " * 200 + "b\n") * 200) }
+    database_queries = SuperSlim::Linter.new({"DatabaseQueries" => {"enabled" => true}})
+    assert_fast { database_queries.call("t.slim", "p = Post.published#{".first" * 20_000}\n") }
+    assert_fast { database_queries.call("t.slim", "p = Post#{".published" * 20_000}.first\n") }
+    assert_fast { database_queries.call("t.slim", "p = Post#{"::Aa" * 20_000}.first + Post#{"::Aa" * 20_000}.published.first\n") }
   end
 
   def test_nesting_too_deep_for_the_stack_is_an_error

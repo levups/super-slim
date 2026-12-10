@@ -185,9 +185,11 @@ per line, each line but the last ending with a comma:
 Slim, and so Brakeman, reads a line that ends with a comma or a backslash as going on, but not one that ends with an
 opening bracket. A call whose only argument is a call spreads that one: `= render Card.new(title: post.title,`. A
 first argument that would pass the limit goes to the next line after a backslash, and so do the brackets or the `do`
-that close the last one when they would. The lines after the first go two spaces deep, two more when the line opens a
-block. Code spread by hand stays as it is when it holds a comment, or when this layout would leave a line longer than
-the limit and Slim can read it. Arguments to `new` go in parentheses.
+that close the last one when they would. A line whose code before its first argument passes the limit with that
+backslash, while its arguments fit on one line, stays whole: only a backslash would cut it. The lines after the first
+go two spaces deep, two more when the line opens a block. Code spread by hand stays as it is when it holds a comment,
+or when this layout would leave a line longer than the limit and Slim can read it. Arguments to `new` go in
+parentheses.
 
 A tag whose only child is one `=` output or one line of `|` text takes it on its own line when both fit:
 `td = total`, `p Hello`. Text that starts with anything but a letter, a digit or `&`, or whose first word is followed
@@ -256,7 +258,7 @@ too. Its rules come from other linters, so most will look familiar:
 | UnescapedOutput (`==`, `html_safe`, `raw`, `#{{}}`) | Brakeman, erb_lint | off |
 | UnsafeJavaScriptAttribute (Ruby in `on*` attributes and `javascript:` URLs without `to_json`) | Herb | on |
 | UnsafeScriptInterpolation (Ruby in `javascript:` blocks and `script` tags without `to_json`), ScriptNonce (scripts without the CSP nonce) | Herb, erb_lint | off |
-| DatabaseQueries (`where`, `find_by`, `pluck`, `exists?`, `Model.all`, `Model.order`… in a template) | Rails guides | off |
+| DatabaseQueries (`where`, `find_by`, `pluck`, `exists?`, `Model.all`, `Model.order`, `Model.published.count`… in a template) | Rails guides | off |
 | SlimSyntax (code continued after an opening bracket, a comment after code that Slim and Brakeman can't read) | Brakeman | on |
 | EmbeddedEngines (`forbidden_engines: [javascript, css]`) | slim-lint | off |
 | HardcodedText (text that should be translated) | erb_lint | off |

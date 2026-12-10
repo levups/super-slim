@@ -140,12 +140,17 @@ WHY_BY_RULE = {
     "and is easily repeated for each item of a list. Calls are matched by name, so a few may run on arrays: " \
     "turn the rule on with `include:`, or silence a line with the disable comment. " \
     "`first`, `last` and the like are flagged only on a model: on records the controller loaded, Rails answers them " \
-    "without a query. It answers `pluck` and `pick` too, so `@posts.pluck(:id)` passes, unless they read something " \
+    "without a query. It answers `pluck`, `pick` and `ids` too, so `@posts.pluck(:id)` and `@posts.ids` pass, unless they read something " \
     "other than an attribute (`@posts.pluck(\"authors.name\")`) or a relation the template builds from a constant " \
     "or narrows with a query method such as `order` (`Post.published.pluck(:id)`, `@posts.order(:title).pluck(:id)`). " \
     "A constant in capitals holds a value, not a model, when it sits in a namespace or has an underscore " \
     "(`Post::STATES.first`, `MAX_SIZES.last`), even one holding a relation: `first`, `count`, `find` with a block and the like " \
-    "pass on it, `order`, `where` or `pluck` are still flagged. Alone, it names a model (`FAQ.count`).",
+    "pass on it, `order`, `where` or `pluck` are still flagged. Alone, it names a model (`FAQ.count`). " \
+    "Scopes and class methods keep the model's calls in sight (`Post.published.count`), except after `new`, `build`, " \
+    "`instance`, `call`, `[]`, `fetch` or `dig`, after what Rails knows of the model (`model_name`, `column_names`…), " \
+    "after a constant in capitals (`COUNTRIES.keys.first`), and on the most common of Ruby's " \
+    "and Rails' own classes (`JSON`, `Date`, `I18n`, `Rails`…): a class method returning an array or a hash " \
+    "(an enum's `Post.statuses.first`) is flagged all the same.",
   "SlimSyntax" => "SuperSlim reads these lines, Slim does not. Brakeman parses templates with Slim: " \
     "it reports such a template as an error and checks none of its Ruby.",
   "EmbeddedEngines" => "Inline JavaScript and CSS are sent again with every page, cached nowhere, " \
