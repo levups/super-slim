@@ -110,11 +110,10 @@ class RactorTest < Minitest::Test
   def test_formats_in_a_ractor_of_a_fresh_process
     skip_unless_ractors_can_escape_and_parse
     # 2026-11: Ruby 3.3 can't autoload outside the main Ractor, so the README asks it to require the formatter first.
-    features = (RUBY_VERSION < "3.4") ? ["super_slim/formatter"] : []
-    assert_equal SuperSlim::Formatter.call(NEGATED_IF).inspect, in_fresh_ractor("SuperSlim::Formatter.call(#{NEGATED_IF.dump})", *features)
+    assert_equal SuperSlim::Formatter.call(NEGATED_IF).inspect,
+      in_fresh_ractor("SuperSlim::Formatter.call(#{NEGATED_IF.dump})", *("super_slim/formatter" if RUBY_VERSION < "3.4"))
   end
 
-  # Nothing to require first, even on Ruby 3.3: the linter loads the formatter its rules use.
   def test_lints_in_a_ractor_of_a_fresh_process
     skip_unless_ractors_can_escape_and_parse
     expected = SuperSlim::Linter.new.call("page.slim", LINTED).map(&:to_s).inspect
