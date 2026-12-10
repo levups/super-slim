@@ -1091,8 +1091,23 @@ module SuperSlim
         # elsewhere, as `first` is: on records the controller loaded, they run no query.
         RELATION_METHODS = %i[all unscoped order group limit includes preload eager_load joins left_joins left_outer_joins distinct
           first! last! take! second! third! fourth! fifth! forty_two! second_to_last! third_to_last!].to_set.freeze
-        # A relation raises when these get no argument: `Cart.current.order.total` reads a record's attribute.
-        ARGUMENT_METHODS = %i[order group limit includes preload eager_load joins left_joins left_outer_joins].to_set.freeze
+        # A relation raises when these get no argument: `Cart.current.order.total` reads a record's attribute, and
+        # `select(&:draft?)` filters an array.
+        ARGUMENT_METHODS = %i[order reorder group regroup limit offset includes preload eager_load references joins left_joins
+          left_outer_joins unscope select reselect rewhere having merge or and extending annotate create_with optimizer_hints
+          with with_recursive].to_set.freeze
+        # Anywhere in the chain, these return a fresh relation, a record read from the table or the model itself: `pluck`
+        # after them queries, even on loaded records. `first!` and the like answer from loaded records, as `first` does.
+        SCOPE_METHODS = (RELATION_METHODS.grep_v(/!\z/).to_set | ARGUMENT_METHODS | %i[reverse_order invert_where readonly
+          lock strict_loading excluding without except only from in_order_of reset reload spawn dup clone scope default_scoped
+          extract_associated page per paginate result accessible_by class model klass base_class find_signed find_signed!
+          find_by_token_for find_by_token_for! find_or_create_by find_or_create_by! find_or_initialize_by create_or_find_by
+          create_or_find_by! first_or_create first_or_create! first_or_initialize with_all_rich_text with_all_variant_records
+          unattached constantize safe_constantize]).freeze
+        # Reported only with the right arguments: a query `pluck` follows may be someone else's `average` or `calculate`.
+        MAYBE_QUERIES = %i[average async_average calculate].to_set.freeze
+        # 2026-12: types, not classes: Prism 0.19 has no `ItLocalVariableReadNode`, it reads `it` as a call.
+        RECORDS_ROOT_TYPES = %i[instance_variable_read_node local_variable_read_node it_local_variable_read_node self_node].to_set.freeze
         # These too, unless the constant holds a value, which arrays and hashes answer as well.
         ENUMERABLE_METHODS = %i[find first last take sole count sum minimum maximum
           second third fourth fifth forty_two second_to_last third_to_last].to_set.freeze
@@ -1112,6 +1127,7 @@ module SuperSlim
         # Where a scope chain stops: a listed name is reported already (`Post.where(a: 1).count` is one query, `Post.where`).
         CHAIN_STOPS = (NOT_SCOPES | QUERY_METHODS | RELATION_METHODS | ENUMERABLE_METHODS).freeze
         CAPITALS = /\A\p{Lu}[\p{Lu}\d_]*\z/
+        ATTRIBUTE_NAME = /\A[a-z_]\w*\z/i
 
         def offenses(document, _source)
           calls_by_lineno = Hash.new { |hash, lineno| hash[lineno] = [] }
@@ -1141,16 +1157,52 @@ module SuperSlim
             # `average` always names a column: `stats.average` is someone else's.
             return if (node.name == :average || node.name == :async_average) && node.arguments.nil?
             return if node.name == :calculate && !calculation?(node)
+            return if (node.name == :pluck || node.name == :pick || node.name == :ids) && answered_from_records?(receiver, node)
 
             return constant ? labelled(receiver, node) : node.name.to_s
           end
           return unless RELATION_METHODS.include?(node.name) || ENUMERABLE_METHODS.include?(node.name)
-          return if node.arguments.nil? && ARGUMENT_METHODS.include?(node.name)
+          return if attribute_read?(node)
 
           if constant
             labelled(receiver, node) unless ENUMERABLE_METHODS.include?(node.name) && value?(receiver) && enumerable_call?(node)
           elsif (model, scopes = scoped_model(receiver))
             labelled(model, node, scopes)
+          end
+        end
+
+        def attribute_read?(call)
+          call.arguments.nil? && ARGUMENT_METHODS.include?(call.name)
+        end
+
+        # Rails answers `pluck`, `pick` and `ids` from loaded records only when they name attributes: `pluck("authors.name")`
+        # or `pluck(Arel.sql("COUNT(*)"))` queries anyway. Records reached from a constant, or narrowed by a relation
+        # method, are a fresh relation: `Post.published.pluck(:id)`, `@posts.order(:title).pluck(:id)`.
+        def answered_from_records?(receiver, node)
+          while receiver.is_a?(Prism::CallNode)
+            # A query `query` reports ends the walk, so that each link of a chain is walked once. Any other builds what
+            # `pluck` queries: `where(draft: true).pluck(:id)`, `Report.calculate(params).pluck(:id)`.
+            if QUERY_METHODS.include?(receiver.name)
+              return false unless receiver.receiver && !MAYBE_QUERIES.include?(receiver.name)
+
+              receiver = nil
+              break
+            end
+            return false if receiver.receiver && SCOPE_METHODS.include?(receiver.name) && !attribute_read?(receiver)
+            # `find(id)` and `find_by_slug(slug)` read a record from the table, whose associations aren't loaded;
+            # `find { }` is Enumerable's. Active Storage and Action Text name their scopes `with_attached_cover`,
+            # `with_rich_text_body`.
+            return false if (receiver.name == :find && receiver.block.nil? && receiver.arguments) ||
+              receiver.name.start_with?("find_by_", "with_attached_", "with_rich_text_")
+
+            receiver = unparenthesized(receiver.receiver)
+          end
+          # Records come from a method, an instance variable or a block's parameter; anything else (a constant, `||`,
+          # a ternary) may build a relation.
+          return false unless receiver.nil? || RECORDS_ROOT_TYPES.include?(receiver.type)
+
+          node.arguments.nil? || node.arguments.arguments.all? do |argument|
+            (argument.is_a?(Prism::SymbolNode) || argument.is_a?(Prism::StringNode)) && ATTRIBUTE_NAME.match?(utf8(argument.unescaped))
           end
         end
 

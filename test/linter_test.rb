@@ -450,10 +450,62 @@ class LinterTest < Minitest::Test
       p = Post.sole
       p = items.take(3) + Post::IDS.take(3) + Post::IDS.sole + stats.average
       p = Post.last! + Post.take! + post.comments.find_sole_by(author:)
+      p = @posts.pluck(:title) + post.comments.pick(:id) + @posts.pluck("title", :id) + @posts.select(&:draft?).pluck(:id)
+      p = Post.pluck(:title) + Admin::Post.pick(:id) + Post::STATES.pluck(:name)
+      p = @posts.pluck("authors.name") + post.comments.pick(Arel.sql("COUNT(*)"))
+      p = Post.published.pluck(:title) + Current.user.posts.pick(:id)
+      p = @posts.pick("\\xff")
+      p = Tag.popular.order(:name).pluck(:name) + Post.published.recent.pick(:id)
+      p = @posts.order(:title).pluck(:id)
     SLIM
     messages = linter.call("show.html.slim", source).map { |offense| "#{offense.lineno}: #{offense.message.split(" quer").first}" }
     assert_equal ["1: `Post.first!`", "2: `average`", "3: `Post.preload`, `Post.eager_load`, `Post.distinct`",
-      "4: `Post.take`, `Post::IDS.take`", "5: `Post.sole`", "7: `Post.last!`, `Post.take!`, `find_sole_by`"], messages
+      "4: `Post.take`, `Post::IDS.take`", "5: `Post.sole`", "7: `Post.last!`, `Post.take!`, `find_sole_by`",
+      "9: `Post.pluck`, `Admin::Post.pick`, `Post::STATES.pluck`", "10: `pluck`, `pick`", "11: `pluck`, `pick`", "12: `pick`",
+      "13: `Tag.popular.order`, `pluck`, `pick`", "14: `pluck`"], messages
+  end
+
+  def test_database_queries_pluck_on_a_relation_the_template_narrows
+    linter = SuperSlim::Linter.new({"DatabaseQueries" => {"enabled" => true}})
+    source = <<~SLIM
+      - @orders.each do |order|
+        p = order.items.pick(:id) + line_item.order.items.pluck(:id)
+        p = user.group.posts.pluck(:id) + @posts.select { |post| post.draft? }.pluck(:id)
+      p = @posts.reverse_order.pluck(:id)
+      p = @posts.left_outer_joins(:author).pick(:id)
+      p = @posts.merge(Post.published).pluck(:id)
+      p = @posts.select(:id, :title).pluck(:id)
+      p = (Post.published).pluck(:id) + (@posts.order(:title)).pick(:id)
+      p = @posts.annotate("list").pluck(:id) + @posts.create_with(draft: true).pick(:id)
+      p = (@posts.presence || Post.published).pluck(:id)
+      p = @posts.ids + self.posts.pluck(:id) + (@posts).pick(:id) + (@posts.to_a - hidden).pluck(:id)
+      p = @posts.order(:title).ids
+      p = @posts.excluding(@post).pluck(:id) + @posts.reset.pick(:id) + @posts.in_order_of(:status, %w[a b]).ids
+      p = @post.class.pluck(:title) + @posts.klass.pick(:id) + @posts.where(draft: true).pluck(:id)
+      p = @posts.page(2).ids + @posts.dup.pluck(:id) + post.comments.scope.pick(:id)
+      p = Report.calculate(params).pluck(:id) + where(draft: true).pluck(:id) + find_by(id: 1).comments.ids
+      p = @posts.find(params[:id]).comments.pluck(:id) + @q.result.ids + @posts.find { _1.draft? }.comments.pick(:id)
+      p = @posts.accessible_by(current_ability).pluck(:id)
+      p = @posts.find_signed(token).comments.ids + @author.posts.find_by_slug!(slug).comments.pluck(:id)
+      p = @posts.find_or_initialize_by(slug: slug).comments.ids + @posts.first_or_create.comments.pick(:id)
+      p = @post.comments.first!.replies.ids + @posts.take!.comments.pick(:id)
+      p = @posts.pick("1")
+      p = @posts.where(draft: true).pluck(:id)
+      p = Report.calculate(params).pluck(:id)
+      p = @posts.with_attached_cover.pluck(:id) + @posts.with_rich_text_body_and_embeds.ids
+      p = @posts.with_all_rich_text.pick(:id)
+      p = @comment.commentable_type.constantize.pluck(:title) + params[:type].safe_constantize.ids
+      p = @post.images.with_all_variant_records.ids + @blobs.unattached.pick(:id)
+      ruby:
+        ids = @posts.map { |post| post.comments.pick(:id) } + @posts.map { _1.comments.pick(:id) }
+        ids = @posts.map { it.comments.pick(:id) }
+    SLIM
+    messages = linter.call("show.html.slim", source).map { |offense| "#{offense.lineno}: #{offense.message.split(" quer").first}" }
+    assert_equal ["4: `pluck`", "5: `pick`", "6: `pluck`", "7: `pluck`", "8: `pluck`, `pick`", "9: `pluck`, `pick`",
+      "10: `pluck`", "12: `ids`", "13: `pluck`, `pick`, `ids`", "14: `pluck`, `pick`, `where`",
+      "15: `ids`, `pluck`, `pick`", "16: `pluck`, `ids`", "17: `pluck`, `ids`", "18: `pluck`",
+      "19: `ids`, `pluck`", "20: `ids`, `pick`", "22: `pick`", "23: `where`", "24: `pluck`",
+      "25: `pluck`, `ids`", "26: `pick`", "27: `pluck`, `ids`", "28: `ids`, `pick`"], messages
   end
 
   def test_database_queries_names_the_constant_as_written_in_code
@@ -489,7 +541,7 @@ class LinterTest < Minitest::Test
       p = Post.published.count
       p = Post.group(:author_id).count.size
       p = post.comments.async_count.value
-      p = post.comments.ids.size
+      p = post.comments.order(:id).ids.size
       - Post.find_by_sql(sql).each do |row|
         p = row.title
       p = Post.second
