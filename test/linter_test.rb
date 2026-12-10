@@ -500,13 +500,15 @@ class LinterTest < Minitest::Test
       p = post.comments.load_async + post.comments.async_pluck(:id) + Comment.async_find_by_sql(sql)
       p = Admin::Post.visible_to(user).recent.first + post.comments.calculate("AVERAGE", :rating)
       p = Post.where(draft: true).count + Post.published.order(:title).first
+      p = Data::Export.recent.first + post.comments.calculate(:sum, :"\#{currency}_cents")
+      p = Post.calculate(:sum, "\#{currency}_cents")
     SLIM
     messages = linter.call("show.html.slim", source).map { |offense| "#{offense.lineno}: #{offense.message.split(" quer").first}" }
     assert_equal ["1: `Post.published.count`", "2: `Post.group`", "3: `async_count`", "4: `ids`", "5: `Post.find_by_sql`",
       "7: `Post.second`", "8: `Post.left_joins`", "9: `Post.unscoped`", "10: `calculate`",
       "11: `Post.count_by_sql`, `Post.left_outer_joins`, `Post.fifth!`, `Post.second_to_last`",
       "12: `load_async`, `async_pluck`, `Comment.async_find_by_sql`", "13: `Admin::Post.visible_to.recent.first`, `calculate`",
-      "14: `Post.where`, `Post.published.order`"], messages
+      "14: `Post.where`, `Post.published.order`", "15: `Data::Export.recent.first`, `calculate`", "16: `Post.calculate`"], messages
 
     clean = <<~SLIM
       p = items.second + post.tags.fifth + Post::STATES.second + Post::STATES.keys.first
@@ -517,6 +519,12 @@ class LinterTest < Minitest::Test
       p = SecureRandom.hex(8).first(4) + Nokogiri::HTML(post.body).css("img").first + COUNTRIES.keys.first
       p = Report.call(params).first + Post.build.comments.count + Post.cache[:ids].first
       p = Current.user.name.first + Nokogiri::HTML::DocumentFragment.parse(html).css("img").first + Base64.encode64(x).first
+      p = Plan.current.limit + Current.group + Cart.current.order.total + Post.published.includes
+      p = Post.cache.fetch(:ids).first + Post.cache.dig(:a, :b).first + Post.cache.values_at(:a).first
+      p = Post.model_name.human.first + Post.human_attribute_name(:title).first + Post.column_names.first + Post.name.first
+      p = Mime::Type.lookup(ext).first + Rack::Utils.parse_query(q).keys.first + Post.columns.first
+      p = Post.reflect_on_all_associations.first + Post.columns_hash.keys.first + Post.reflect_on_association(:a).name.first
+      p = stats.calculate(:average, scores) + stats.async_average
     SLIM
     assert_empty linter.call("show.html.slim", clean)
 
