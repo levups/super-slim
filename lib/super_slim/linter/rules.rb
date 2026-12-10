@@ -1096,8 +1096,13 @@ module SuperSlim
         ARGUMENT_METHODS = %i[order reorder group regroup limit offset includes preload eager_load references joins left_joins
           left_outer_joins unscope select reselect rewhere having merge or and extending annotate create_with optimizer_hints
           with with_recursive].to_set.freeze
-        # Anywhere in the chain, these return a fresh relation: `pluck` after them queries, even on loaded records.
-        SCOPE_METHODS = (RELATION_METHODS | ARGUMENT_METHODS | %i[reverse_order invert_where readonly lock strict_loading]).freeze
+        # Anywhere in the chain, these return a fresh relation, unloaded records or the model itself: `pluck` after them
+        # queries, even on loaded records.
+        SCOPE_METHODS = (RELATION_METHODS | ARGUMENT_METHODS | %i[reverse_order invert_where readonly lock strict_loading
+          excluding without except only from in_order_of reset reload spawn dup clone scope default_scoped extract_associated
+          page per paginate result accessible_by class model klass base_class]).freeze
+        # Reported only with the right arguments: a query `pluck` follows may be someone else's `average` or `calculate`.
+        MAYBE_QUERIES = %i[average async_average calculate].to_set.freeze
         # Types, not classes: Prism 0.19 has no `ItLocalVariableReadNode`, it reads `it` as a call.
         RECORDS_ROOT_TYPES = %i[instance_variable_read_node local_variable_read_node it_local_variable_read_node self_node].to_set.freeze
         # These too, unless the constant holds a value, which arrays and hashes answer as well.
@@ -1154,7 +1159,7 @@ module SuperSlim
             return constant ? labelled(receiver, node) : node.name.to_s
           end
           return unless RELATION_METHODS.include?(node.name) || ENUMERABLE_METHODS.include?(node.name)
-          return if node.arguments.nil? && ARGUMENT_METHODS.include?(node.name)
+          return if attribute_read?(node)
 
           if constant
             labelled(receiver, node) unless ENUMERABLE_METHODS.include?(node.name) && value?(receiver) && enumerable_call?(node)
@@ -1163,13 +1168,26 @@ module SuperSlim
           end
         end
 
+        def attribute_read?(call)
+          call.arguments.nil? && ARGUMENT_METHODS.include?(call.name)
+        end
+
         # Rails answers `pluck`, `pick` and `ids` from loaded records only when they name attributes: `pluck("authors.name")`
         # or `pluck(Arel.sql("COUNT(*)"))` queries anyway. Records reached from a constant, or narrowed by a relation
         # method, are a fresh relation: `Post.published.pluck(:id)`, `@posts.order(:title).pluck(:id)`.
         def answered_from_records?(receiver, node)
           while receiver.is_a?(Prism::CallNode)
-            return false if receiver.receiver && SCOPE_METHODS.include?(receiver.name) &&
-              !(receiver.arguments.nil? && ARGUMENT_METHODS.include?(receiver.name))
+            # A query `query` reports ends the walk, so that each link of a chain is walked once. Any other builds what
+            # `pluck` queries: `where(draft: true).pluck(:id)`, `Report.calculate(params).pluck(:id)`.
+            if QUERY_METHODS.include?(receiver.name)
+              return false unless receiver.receiver && !MAYBE_QUERIES.include?(receiver.name)
+
+              receiver = nil
+              break
+            end
+            return false if receiver.receiver && SCOPE_METHODS.include?(receiver.name) && !attribute_read?(receiver)
+            # `find(id)` reads a record from the table, whose associations aren't loaded; `find { }` is Enumerable's.
+            return false if receiver.name == :find && receiver.block.nil? && receiver.arguments
 
             receiver = unparenthesized(receiver.receiver)
           end
@@ -1178,9 +1196,7 @@ module SuperSlim
           return false unless receiver.nil? || RECORDS_ROOT_TYPES.include?(receiver.type)
 
           node.arguments.nil? || node.arguments.arguments.all? do |argument|
-            (argument.is_a?(Prism::SymbolNode) || argument.is_a?(Prism::StringNode)) &&
-              argument.unescaped.valid_encoding? && # `pick("\xff")` would raise in the match
-              ATTRIBUTE_NAME.match?(argument.unescaped)
+            (argument.is_a?(Prism::SymbolNode) || argument.is_a?(Prism::StringNode)) && ATTRIBUTE_NAME.match?(utf8(argument.unescaped))
           end
         end
 
