@@ -31,6 +31,108 @@ class FormatterTest < Minitest::Test
     assert_equal source, SuperSlim::Formatter.call(source)
   end
 
+  # simple_form's generator template: formatted, `= f.input` left `.form-inputs` and the blank line went.
+  def test_leaves_a_generator_template_with_erb_lines_alone
+    source = <<~SLIM
+      = simple_form_for(@<%= singular_table_name %>) do |f|
+        = f.error_notification
+
+        .form-inputs
+      <%- attributes.each do |attribute| -%>
+          = f.<%= attribute.reference? ? :association : :input %> :<%= attribute.name %>
+      <%- end -%>
+
+        .form-actions
+          = f.button :submit
+    SLIM
+
+    assert_equal source, SuperSlim::Formatter.call(source)
+    assert_equal source, SuperSlim::Formatter.new(max_line_length: 40).call(source)
+  end
+
+  def test_leaves_an_erb_template_slim_cannot_read_alone
+    # From slim-rails' scaffold form.
+    source = <<~SLIM
+      = form_with(model: <%= model_resource_name %>) do |form|
+      <% attributes.each do |attribute| -%>
+        div
+      <% if attribute.password_digest? -%>
+          = form.password_field :password
+
+        div
+          = form.password_field :password_confirmation
+      <% else -%>
+          = form.<%= attribute.field_type %> :<%= attribute.column_name %>
+      <% end -%>
+      <% end -%>
+        div
+          = form.submit
+    SLIM
+
+    assert_raises(SuperSlim::Error) { SuperSlim::Parser.new.call(source) }
+    assert_equal source, SuperSlim::Formatter.call(source)
+  end
+
+  def test_leaves_an_erb_template_alone_after_a_byte_order_mark
+    source = "﻿<%- if post.published? -%>\ndiv\n    p Published\n<%- end -%>\n"
+
+    assert_equal source, SuperSlim::Formatter.call(source)
+  end
+
+  def test_still_refuses_what_slim_cannot_read_beside_erb_lines_in_text_or_code
+    assert_raises(SuperSlim::SyntaxError) { SuperSlim::Formatter.call("div\n  javascript:\n    <% if (post) { %>\n p Hello\n") }
+    assert_raises(SuperSlim::Error) { SuperSlim::Formatter.call("div\n  erb:\n    <% if post %>\n") }
+    assert_raises(SuperSlim::SyntaxError) { SuperSlim::Formatter.call("<% if post %>\np caf\xE9\n") }
+    assert_raises(SuperSlim::SyntaxError) { SuperSlim::Formatter.call("<% if caf\xE9 %>\ndiv\n    p Hello\n<% end %>\n") }
+    assert_raises(SuperSlim::SyntaxError) { SuperSlim::Formatter.call("<% if post\ndiv\n  p(\np 100%>\n") }
+  end
+
+  # A generator's ERB opens its lines and closes with `-%>`: an EJS line in a view is markup Slim refuses to render.
+  def test_still_refuses_erb_lines_slim_cannot_read_in_a_view
+    assert_raises(SuperSlim::SyntaxError) { SuperSlim::Formatter.call("img/\n  <% if (post) { %>\nul\n     li Hello\n") }
+    assert_raises(SuperSlim::SyntaxError) { SuperSlim::Formatter.call("script type=\"text/template\"\n    p\n  <% if (post) { %>\n") }
+    assert_raises(SuperSlim::SyntaxError) { SuperSlim::Formatter.call("img/\n  <% if (post) { -%>\nul\n     li Hello\n") }
+    assert_raises(SuperSlim::SyntaxError) { SuperSlim::Formatter.call("script type=\"text/template\"\n    p\n  <% if (post) { -%>\n") }
+  end
+
+  # ERB leaves a blank line for a tag without `-%>`.
+  def test_leaves_an_erb_template_alone_that_reads_once_erb_runs
+    source = "div\n  p\n<%- if attribute.required? %>\n    span\n  em\n<% end -%>\n"
+
+    assert_raises(SuperSlim::Error) { SuperSlim::Parser.new.call(source) }
+    assert_equal source, SuperSlim::Formatter.call(source)
+  end
+
+  # Slim reads the ERB line as code continued after the comma.
+  def test_leaves_an_erb_template_alone_whose_erb_line_continues_code
+    source = "= f.input :title,\n<%- if attribute.required? -%>\n          required: true\n"
+
+    assert_equal source, SuperSlim::Formatter.call(source)
+  end
+
+  # ERB's trim mode drops a `<%- -%>` line with its line break: the code goes on after the comma.
+  def test_leaves_an_erb_template_alone_whose_erb_lines_cut_continued_code
+    source = "= simple_form_for(@post) do |f|\n  = f.input :title,\n<%- if attribute.required? -%>\n    required: true,\n<%- end -%>\n    label: \"Title\"\n"
+
+    assert_raises(SuperSlim::Error) { SuperSlim::Parser.new.call(source) }
+    assert_equal source, SuperSlim::Formatter.call(source)
+  end
+
+  # The ERB check reads bytes: a template read under a C locale is formatted as before.
+  def test_formats_a_template_whose_encoding_is_not_utf8_yet
+    assert_formats "ul\n  li café\n", "ul\n   li café\n".dup.force_encoding(Encoding::US_ASCII)
+  end
+
+  def test_formats_templates_whose_erb_tags_stay_within_a_line
+    assert_formats %(h1 <%= human_name %>\n= link_to "New <%= human_name %>", <%= new_helper %>\n), %(h1 <%= human_name %>\n=link_to "New <%= human_name %>", <%= new_helper %>\n)
+    assert_formats %(p title="<%= title %>"\n  | Hello\n), %(p title="<%= title %>"\n    | Hello\n)
+  end
+
+  def test_formats_templates_with_erb_lines_in_text_and_embedded_code
+    assert_formats "p\n  |\n    <% if (post) { %>\n    Hello\n", "p\n    |\n      <% if (post) { %>\n      Hello\n"
+    assert_formats "div\n  javascript:\n    <% if (post) { %>\n", "div\n    javascript:\n      <% if (post) { %>\n"
+  end
+
   # Both render their trailing whitespace: stripped, the formatter refused the whole template.
   def test_keeps_trailing_whitespace_of_inline_html_and_of_a_quoted_value_that_goes_on
     assert_formats "p\n  <em>Posts</em>  \n", "p\n    <em>Posts</em>  \n"

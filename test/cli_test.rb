@@ -448,6 +448,18 @@ class CLITest < Minitest::Test
     end
   end
 
+  # A generator's template in lib/templates neither fails the run nor gets rewritten, even one Slim can't read.
+  def test_fmt_leaves_generator_templates_with_erb_lines_alone
+    source = "<% if post.published? -%>\n  div\n<% if post.image? -%>\n    = image_tag post.image\n  p = post.title\n<% end -%>\n<% end -%>\n"
+
+    in_templates(source) do |directory|
+      assert_equal [0, "", ""], run_cli_with_errors("format", "--check", ".")
+      assert_equal [0, "", ""], run_cli_with_errors("format", ".")
+      assert_equal source, File.read(File.join(directory, template_name(1)))
+      assert_equal [0, source], run_cli("format", "--stdin", "_form.html.slim", stdin: source)
+    end
+  end
+
   def test_fmt_wraps_lines_longer_than_the_configured_length
     in_templates(%(a.btn href="/posts/1" data-turbo="false" Edit\n)) do |directory|
       File.write(".super-slim.yml", "format:\n  max_line_length: 30\n  attribute_delimiters: \"{}\"\n")

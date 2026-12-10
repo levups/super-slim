@@ -27,6 +27,10 @@ class HostileTemplatesTest < Minitest::Test
     assert_fast { SuperSlim.compile("= foo(\n  " + "\"\#{" * 5_000 + "1" + "}\"" * 5_000 + ")\n") }
   end
 
+  def test_unclosed_erb_lines_format_in_linear_time
+    assert_fast { assert_raises(SuperSlim::SyntaxError) { SuperSlim::Formatter.new.call("div\n    p\n  span\n" + "<%\n" * 40_000) } }
+  end
+
   # Outline columns counted each attribute from the start of the line, and rules scanned every ancestor.
   def test_long_lines_and_deep_nesting_lint_in_linear_time
     assert_fast { SuperSlim::Linter.new.call("t.slim", "p é #{"a=\"é\" " * 40_000}\n") }
