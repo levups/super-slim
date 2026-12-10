@@ -1133,7 +1133,7 @@ module SuperSlim
         private
 
         def query(node)
-          receiver = node.receiver
+          receiver = unparenthesized(node.receiver)
           return unless receiver
 
           constant = constant?(receiver)
@@ -1162,7 +1162,7 @@ module SuperSlim
           while root.is_a?(Prism::CallNode)
             return if CHAIN_STOPS.include?(root.name)
 
-            root = root.receiver
+            root = unparenthesized(root.receiver)
           end
           # In capitals, a constant followed by calls holds a value: `COUNTRIES.keys.first`.
           return unless constant?(root) && !CAPITALS.match?(constant_name(root)) && !NOT_MODELS.include?(root_name(root))
@@ -1172,9 +1172,15 @@ module SuperSlim
             return if (name = utf8(receiver.name)).match?(/\A\p{Lu}/)
 
             scopes << name
-            receiver = receiver.receiver
+            receiver = unparenthesized(receiver.receiver)
           end
           [root, scopes.reverse!]
+        end
+
+        # `(Post.published).count`: parentheses are worth their last expression.
+        def unparenthesized(node)
+          node = node.body&.body&.last while node.is_a?(Prism::ParenthesesNode)
+          node
         end
 
         def root_name(constant)
