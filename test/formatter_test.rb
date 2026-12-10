@@ -87,6 +87,29 @@ class FormatterTest < Minitest::Test
     assert_raises(SuperSlim::SyntaxError) { SuperSlim::Formatter.call("<% if post\ndiv\n  p(\np 100%>\n") }
   end
 
+  # A generator's ERB opens its lines and closes with `-%>`: an EJS line in a view is markup Slim refuses to render.
+  def test_still_refuses_erb_lines_slim_cannot_read_in_a_view
+    assert_raises(SuperSlim::SyntaxError) { SuperSlim::Formatter.call("img/\n  <% if (post) { %>\nul\n     li Hello\n") }
+    assert_raises(SuperSlim::SyntaxError) { SuperSlim::Formatter.call("script type=\"text/template\"\n    p\n  <% if (post) { %>\n") }
+    assert_raises(SuperSlim::SyntaxError) { SuperSlim::Formatter.call("img/\n  <% if (post) { -%>\nul\n     li Hello\n") }
+    assert_raises(SuperSlim::SyntaxError) { SuperSlim::Formatter.call("script type=\"text/template\"\n    p\n  <% if (post) { -%>\n") }
+  end
+
+  # ERB leaves a blank line for a tag without `-%>`.
+  def test_leaves_an_erb_template_alone_that_reads_once_erb_runs
+    source = "div\n  p\n<%- if attribute.required? %>\n    span\n  em\n<% end -%>\n"
+
+    assert_raises(SuperSlim::Error) { SuperSlim::Parser.new.call(source) }
+    assert_equal source, SuperSlim::Formatter.call(source)
+  end
+
+  # Slim reads the ERB line as code continued after the comma.
+  def test_leaves_an_erb_template_alone_whose_erb_line_continues_code
+    source = "= f.input :title,\n<%- if attribute.required? -%>\n          required: true\n"
+
+    assert_equal source, SuperSlim::Formatter.call(source)
+  end
+
   # ERB's trim mode drops a `<%- -%>` line with its line break: the code goes on after the comma.
   def test_leaves_an_erb_template_alone_whose_erb_lines_cut_continued_code
     source = "= simple_form_for(@post) do |f|\n  = f.input :title,\n<%- if attribute.required? -%>\n    required: true,\n<%- end -%>\n    label: \"Title\"\n"

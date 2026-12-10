@@ -32,8 +32,10 @@ module SuperSlim
     REDUNDANT_DIV = /\Adiv(?=[.#][\p{Word}-])/
     # On bytes, after a byte order mark too.
     ERB_LINE = /^(?:\xEF\xBB\xBF)?[ \t]*<%/n
-    # With its line break, as ERB's trim mode drops it: a blank line would end Ruby code continued after a comma.
     ERB_LINE_TEXT = /^(?:\xEF\xBB\xBF)?[ \t]*<%[^\n]*\n?/n
+    # A generator's: from the start of its line to `-%>`, which ERB's trim mode drops with the line break.
+    TRIMMED_ERB_LINE = /^(?:\xEF\xBB\xBF)?<%[^\n]*-%>\r?$/n
+    TRIM_MARKER = /-%>\r?\n?\z/n
     LOCALS_HEADER = %r{\A﻿?/#\s*locals:}
     CODE_LINE = /\A(?:-|==?[<>]*) (.+)\z/
     CONTROL_CODE = /\A\s*-\s*(\S.*)/
@@ -137,18 +139,23 @@ module SuperSlim
       return false unless bytes.match?(ERB_LINE)
 
       pending_nodes, = parsed_template(source, outline: false)
-      # One that Slim can't read is left alone rather than refused when it reads without its ERB lines: they were what
-      # it couldn't read. An invalid byte never is.
+      # One that Slim can't read is left alone rather than refused when it reads once ERB has run its lines: they were
+      # what it couldn't read. Only a generator's, which opens a line with a tag closed by `-%>`: in a view, an EJS
+      # line is markup Slim refuses to render. An invalid byte never is.
       if pending_nodes.is_a?(Error)
-        return false unless String.new(bytes, encoding: Encoding::UTF_8).valid_encoding?
+        return false unless bytes.match?(TRIMMED_ERB_LINE) && String.new(bytes, encoding: Encoding::UTF_8).valid_encoding?
 
-        return parsed_template(String.new(bytes.gsub(ERB_LINE_TEXT, ""), encoding: Encoding::UTF_8), outline: false).first.is_a?(Array)
+        # Trim mode drops a line closed by `-%>` with its line break, and leaves an empty line for any other.
+        rendered = bytes.gsub(ERB_LINE_TEXT) { |line| line.match?(TRIM_MARKER) ? "" : line[/\r?\n\z/n].to_s }
+        return parsed_template(String.new(rendered, encoding: Encoding::UTF_8), outline: false).first.is_a?(Array)
       end
 
       until pending_nodes.empty?
         node = pending_nodes.pop
         next unless node.is_a?(Struct)
         return true if node.is_a?(AST::InlineHtml) && node.text.start_with?("<%")
+        # `= f.input :title,` goes on to the next line, an ERB one.
+        return true if (node.is_a?(AST::Output) || node.is_a?(AST::Control)) && node.code.match?(/\n[ \t]*<%/)
 
         node.each { pending_nodes.concat(_1) if _1.is_a?(Array) }
       end
