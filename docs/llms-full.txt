@@ -185,9 +185,11 @@ per line, each line but the last ending with a comma:
 Slim, and so Brakeman, reads a line that ends with a comma or a backslash as going on, but not one that ends with an
 opening bracket. A call whose only argument is a call spreads that one: `= render Card.new(title: post.title,`. A
 first argument that would pass the limit goes to the next line after a backslash, and so do the brackets or the `do`
-that close the last one when they would. The lines after the first go two spaces deep, two more when the line opens a
-block. Code spread by hand stays as it is when it holds a comment, or when this layout would leave a line longer than
-the limit and Slim can read it. Arguments to `new` go in parentheses.
+that close the last one when they would. A line whose code before its first argument passes the limit with that
+backslash, while its arguments fit on one line, stays whole: only a backslash would cut it. The lines after the first
+go two spaces deep, two more when the line opens a block. Code spread by hand stays as it is when it holds a comment,
+or when this layout would leave a line longer than the limit and Slim can read it. Arguments to `new` go in
+parentheses.
 
 A tag whose only child is one `=` output or one line of `|` text takes it on its own line when both fit:
 `td = total`, `p Hello`. Text that starts with anything but a letter, a digit or `&`, or whose first word is followed
@@ -844,7 +846,7 @@ One layout: two spaces per level, `- code` and `= output` spacing, `p = output` 
 
 Before writing a file, the formatter compiles the template before and after, and refuses if the Ruby differs: formatting cannot change a page. A refused file is reported and left untouched, and the command exits 1.
 
-With `format: max_line_length` in `.super-slim.yml`, each line gets one layout: Ruby code spread over several lines is joined back when it fits, and a longer line spreads the arguments of its call one per line, each line but the last ending with a comma, the layout Slim and Brakeman read too. A first argument that would pass the limit goes to the next line after a backslash, and so do the brackets or the `do` that close the last one when they would. The lines after the first go two spaces deep, four when the line opens a block. Code spread by hand stays as it is when this layout would leave a line longer than the limit, unless Slim can’t read it: code continued after an opening bracket. A tag’s attributes stand without delimiters when they fit on its line, and one per line inside `attribute_delimiters` (`()` by default, or `[]`, `{}`) when they don’t; a literal `id` or `class` becomes a shortcut, a class shortcut named twice goes, and the others follow one order: what the element is, what it does, then how it reads aloud. A layout is only kept when Prism reads the same compiled Ruby.
+With `format: max_line_length` in `.super-slim.yml`, each line gets one layout: Ruby code spread over several lines is joined back when it fits, and a longer line spreads the arguments of its call one per line, each line but the last ending with a comma, the layout Slim and Brakeman read too. A first argument that would pass the limit goes to the next line after a backslash, and so do the brackets or the `do` that close the last one when they would. A line whose code before its first argument passes the limit with that backslash, while its arguments fit on one line, stays whole: only a backslash would cut it. The lines after the first go two spaces deep, four when the line opens a block. Code spread by hand stays as it is when this layout would leave a line longer than the limit, unless Slim can’t read it: code continued after an opening bracket. A tag’s attributes stand without delimiters when they fit on its line, and one per line inside `attribute_delimiters` (`()` by default, or `[]`, `{}`) when they don’t; a literal `id` or `class` becomes a shortcut, a class shortcut named twice goes, and the others follow one order: what the element is, what it does, then how it reads aloud. A layout is only kept when Prism reads the same compiled Ruby.
 
 ```slim
 a.btn(
