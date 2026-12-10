@@ -1084,12 +1084,33 @@ module SuperSlim
       # Matched by method name: an off-by-default rule, since a few of these also run on arrays.
       class DatabaseQueries < Rule
         DEFAULTS = {enabled: false}.freeze
-        QUERY_METHODS = %i[where find_by find_by! find_sole_by pluck pick average exists? find_each find_in_batches in_batches].to_set.freeze
+        QUERY_METHODS = %i[where find_by find_by! find_sole_by pluck pick ids average calculate exists? find_each find_in_batches in_batches
+          find_by_sql count_by_sql load_async async_count async_sum async_average async_minimum async_maximum async_pluck
+          async_pick async_ids async_find_by_sql async_count_by_sql].to_set.freeze
         # Called on a constant, these read a model's table: `Tag.order(:name)`. `first!` and the like are left alone
         # elsewhere, as `first` is: on records the controller loaded, they run no query.
-        RELATION_METHODS = %i[all order limit includes preload eager_load joins distinct first! last! take!].to_set.freeze
+        RELATION_METHODS = %i[all unscoped order group limit includes preload eager_load joins left_joins left_outer_joins distinct
+          first! last! take! second! third! fourth! fifth! forty_two! second_to_last! third_to_last!].to_set.freeze
+        # A relation raises when these get no argument: `Cart.current.order.total` reads a record's attribute.
+        ARGUMENT_METHODS = %i[order group limit includes preload eager_load joins left_joins left_outer_joins].to_set.freeze
         # These too, unless the constant holds a value, which arrays and hashes answer as well.
-        ENUMERABLE_METHODS = %i[find first last take sole count sum minimum maximum].to_set.freeze
+        ENUMERABLE_METHODS = %i[find first last take sole count sum minimum maximum
+          second third fourth fifth forty_two second_to_last third_to_last].to_set.freeze
+        CALCULATIONS = %w[count sum average minimum maximum].to_set.freeze
+        COLUMNS = [Prism::SymbolNode, Prism::InterpolatedSymbolNode, Prism::StringNode, Prism::InterpolatedStringNode].freeze
+        # Ruby's and Rails' own classes, whose calls return values: `JSON.parse(json).first`, `I18n.available_locales.count`.
+        # `Current` too, Rails' per-request attributes: `Current.user.name.first`, read like `current_user`.
+        NOT_MODELS = %w[ActionController ActionDispatch ActionView ActiveModel ActiveSupport Array Base64 BigDecimal CSV Current
+          Date DateTime Dir ENV ERB File Float Gem Hash I18n Integer JSON Kernel Loofah Math Mime Nokogiri Object OpenSSL Pathname
+          Rack Rails Range Regexp SecureRandom Set Shellwords String Struct Thread Time URI YAML].to_set.freeze
+        # An object the class builds, an element it holds, or what Rails knows of the model is not its table:
+        # `Search.new(params).find(id)`, `Cache.instance.find(key)`, `Report.call(params).first`,
+        # `Post.cache.fetch(:ids).first`, `Post.column_names.first`.
+        NOT_SCOPES = %i[new build instance call [] fetch dig values_at
+          model_name human_attribute_name name table_name primary_key column_names attribute_names columns columns_hash
+          reflect_on_association reflect_on_all_associations].to_set.freeze
+        # Where a scope chain stops: a listed name is reported already (`Post.where(a: 1).count` is one query, `Post.where`).
+        CHAIN_STOPS = (NOT_SCOPES | QUERY_METHODS | RELATION_METHODS | ENUMERABLE_METHODS).freeze
         CAPITALS = /\A\p{Lu}[\p{Lu}\d_]*\z/
 
         def offenses(document, _source)
@@ -1112,39 +1133,96 @@ module SuperSlim
         private
 
         def query(node)
-          receiver = node.receiver
+          receiver = unparenthesized(node.receiver)
           return unless receiver
 
-          constant = receiver.is_a?(Prism::ConstantReadNode) || receiver.is_a?(Prism::ConstantPathNode)
+          constant = constant?(receiver)
           if QUERY_METHODS.include?(node.name)
             # `average` always names a column: `stats.average` is someone else's.
-            return if node.name == :average && node.arguments.nil?
+            return if (node.name == :average || node.name == :async_average) && node.arguments.nil?
+            return if node.name == :calculate && !calculation?(node)
 
-            constant ? labelled(receiver, node) : node.name.to_s
-          elsif constant && (RELATION_METHODS.include?(node.name) ||
-              (ENUMERABLE_METHODS.include?(node.name) && !(value?(receiver) && enumerable_call?(node))))
-            labelled(receiver, node)
+            return constant ? labelled(receiver, node) : node.name.to_s
+          end
+          return unless RELATION_METHODS.include?(node.name) || ENUMERABLE_METHODS.include?(node.name)
+          return if node.arguments.nil? && ARGUMENT_METHODS.include?(node.name)
+
+          if constant
+            labelled(receiver, node) unless ENUMERABLE_METHODS.include?(node.name) && value?(receiver) && enumerable_call?(node)
+          elsif (model, scopes = scoped_model(receiver))
+            labelled(model, node, scopes)
           end
         end
 
-        def labelled(constant, node)
-          (path = constant_path(constant)) ? "#{path}.#{node.name}" : node.name.to_s
+        # `Post.published` and the like: the scopes and class methods a model calls by the app's own names, back to
+        # the model. Nil at a chain stop, at a method in capitals (`Nokogiri::HTML(body)`), at an operator or a setter,
+        # which parentheses reach: `(Post.published.to_a - hidden).first`. The root comes first: most chains start at a record
+        # (`post.comments.first`), and their names need no reading.
+        def scoped_model(receiver)
+          root = receiver
+          while root.is_a?(Prism::CallNode)
+            return if CHAIN_STOPS.include?(root.name)
+
+            root = unparenthesized(root.receiver)
+          end
+          # In capitals, a constant followed by calls holds a value: `COUNTRIES.keys.first`.
+          return unless constant?(root) && !CAPITALS.match?(constant_name(root)) && !NOT_MODELS.include?(root_name(root))
+
+          scopes = []
+          while receiver.is_a?(Prism::CallNode)
+            return if (name = utf8(receiver.name)).match?(/\A(?:\p{Lu}|[\p{ASCII}&&[^a-z_]])|=\z/)
+
+            scopes << name
+            receiver = unparenthesized(receiver.receiver)
+          end
+          [root, scopes.reverse!]
+        end
+
+        # `(Post.published).count`: parentheses are worth their last expression.
+        def unparenthesized(node)
+          node = node.body&.body&.last while node.is_a?(Prism::ParenthesesNode)
+          node
+        end
+
+        def root_name(constant)
+          constant = constant.parent while constant.is_a?(Prism::ConstantPathNode) && constant?(constant.parent)
+          constant_name(constant)
+        end
+
+        # `calculate(:sum, :rating)`: the operations Rails knows on a column it names, so that `taxes.calculate(:vat, price)`
+        # and `stats.calculate(:average, scores)` pass.
+        def calculation?(node)
+          arguments = node.arguments&.arguments
+          return false unless arguments&.size == 2
+
+          operation, column = arguments
+          (operation.is_a?(Prism::SymbolNode) || operation.is_a?(Prism::StringNode)) &&
+            CALCULATIONS.include?(operation.unescaped.b.downcase) && COLUMNS.any? { column.is_a?(_1) }
+        end
+
+        def constant?(node)
+          node.is_a?(Prism::ConstantReadNode) || node.is_a?(Prism::ConstantPathNode)
+        end
+
+        def labelled(constant, node, scopes = [])
+          (path = constant_path(constant)) ? [path, *scopes, node.name].join(".") : node.name.to_s
         end
 
         # `Post::Comment` from its nodes, without the line breaks and comments written after a `::`; nil under a
-        # namespace read from code (`record.class::Comment`).
+        # namespace read from code (`record.class::Comment`). A loop, as a namespace can nest beyond the stack.
         def constant_path(constant)
-          case constant
-          when Prism::ConstantReadNode then constant_name(constant)
-          when Prism::ConstantPathNode
-            parent = constant.parent
-            namespace = case parent
-            when nil then ""
-            when Prism::SelfNode then "self"
-            else constant_path(parent)
-            end
-            "#{namespace}::#{constant_name(constant)}" if namespace
+          names = []
+          while constant.is_a?(Prism::ConstantPathNode)
+            names << constant_name(constant)
+            constant = constant.parent
           end
+          case constant
+          when nil then names << ""
+          when Prism::SelfNode then names << "self"
+          when Prism::ConstantReadNode then names << constant_name(constant)
+          else return
+          end
+          names.reverse!.join("::")
         end
 
         # `find(id)`, `sum(:amount)` and `take` only answer on a relation; an array finds with a block, sums its
@@ -1172,7 +1250,11 @@ module SuperSlim
           elsif constant.child.is_a?(Prism::ConstantReadNode)
             constant.child.name
           end
-          # 2026-11: Prism 0.19 still reads a `coding` comment the blunting misses: templates are UTF-8 all the same.
+          utf8(name)
+        end
+
+        # 2026-11: Prism 0.19 still reads a `coding` comment the blunting misses: templates are UTF-8 all the same.
+        def utf8(name)
           name.to_s.dup.force_encoding(Encoding::UTF_8).scrub
         end
       end
