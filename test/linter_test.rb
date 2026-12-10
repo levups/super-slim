@@ -502,7 +502,7 @@ class LinterTest < Minitest::Test
       p = Post.where(draft: true).count + Post.published.order(:title).first
       p = Data::Export.recent.first + post.comments.calculate(:sum, :"\#{currency}_cents")
       p = Post.calculate(:sum, "\#{currency}_cents")
-      p = (Post.published).count + (Post.published).recent.first + (Post).first
+      p = (Post.published).count + (Post.published).recent.first + (Post).first + Post.√.first
     SLIM
     messages = linter.call("show.html.slim", source).map { |offense| "#{offense.lineno}: #{offense.message.split(" quer").first}" }
     assert_equal ["1: `Post.published.count`", "2: `Post.group`", "3: `async_count`", "4: `ids`", "5: `Post.find_by_sql`",
@@ -510,7 +510,7 @@ class LinterTest < Minitest::Test
       "11: `Post.count_by_sql`, `Post.left_outer_joins`, `Post.fifth!`, `Post.second_to_last`",
       "12: `load_async`, `async_pluck`, `Comment.async_find_by_sql`", "13: `Admin::Post.visible_to.recent.first`, `calculate`",
       "14: `Post.where`, `Post.published.order`", "15: `Data::Export.recent.first`, `calculate`", "16: `Post.calculate`",
-      "17: `Post.published.count`, `Post.published.recent.first`, `Post.first`"], messages
+      "17: `Post.published.count`, `Post.published.recent.first`, `Post.first`, `Post.√.first`"], messages
 
     clean = <<~SLIM
       p = items.second + post.tags.fifth + Post::STATES.second + Post::STATES.keys.first
@@ -527,6 +527,8 @@ class LinterTest < Minitest::Test
       p = Mime::Type.lookup(ext).first + Rack::Utils.parse_query(q).keys.first + Post.columns.first
       p = Post.reflect_on_all_associations.first + Post.columns_hash.keys.first + Post.reflect_on_association(:a).name.first
       p = stats.calculate(:average, scores) + stats.async_average
+      p = (Post.published.to_a - hidden).first + (Post.statuses.keys - ["draft"]).first + (!Post.closed).first
+      p = (Post.current = user).first
     SLIM
     assert_empty linter.call("show.html.slim", clean)
 

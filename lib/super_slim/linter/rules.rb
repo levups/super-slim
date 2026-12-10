@@ -1155,8 +1155,9 @@ module SuperSlim
         end
 
         # `Post.published` and the like: the scopes and class methods a model calls by the app's own names, back to
-        # the model. Nil at a chain stop and at a method in capitals (`Nokogiri::HTML(body)`). The root comes first: most
-        # chains start at a record (`post.comments.first`), and their names need no reading.
+        # the model. Nil at a chain stop, at a method in capitals (`Nokogiri::HTML(body)`), at an operator or a setter,
+        # which parentheses reach: `(Post.published.to_a - hidden).first`. The root comes first: most chains start at a record
+        # (`post.comments.first`), and their names need no reading.
         def scoped_model(receiver)
           root = receiver
           while root.is_a?(Prism::CallNode)
@@ -1169,7 +1170,7 @@ module SuperSlim
 
           scopes = []
           while receiver.is_a?(Prism::CallNode)
-            return if (name = utf8(receiver.name)).match?(/\A\p{Lu}/)
+            return if (name = utf8(receiver.name)).match?(/\A(?:\p{Lu}|[\p{ASCII}&&[^a-z_]])|=\z/)
 
             scopes << name
             receiver = unparenthesized(receiver.receiver)
