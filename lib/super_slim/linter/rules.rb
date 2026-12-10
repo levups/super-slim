@@ -1095,6 +1095,8 @@ module SuperSlim
         SCOPE_METHODS_WITH_ARGUMENTS = %i[order reorder limit offset includes preload eager_load references joins left_joins
           left_outer_joins unscope select reselect rewhere group regroup having merge or and extending annotate
           create_with optimizer_hints with with_recursive].to_set.freeze
+        # Types, not classes: Prism 0.19 has no `ItLocalVariableReadNode`, it reads `it` as a call.
+        RECORDS_ROOT_TYPES = %i[instance_variable_read_node local_variable_read_node it_local_variable_read_node].to_set.freeze
         CAPITALS = /\A\p{Lu}[\p{Lu}\d_]*\z/
         ATTRIBUTE_NAME = /\A\w+\z/
 
@@ -1152,8 +1154,7 @@ module SuperSlim
           end
           # Records come from a method, an instance variable or a block's parameter; anything else (a constant, `||`,
           # a ternary) may build a relation.
-          return false unless receiver.nil? || receiver.is_a?(Prism::InstanceVariableReadNode) ||
-            receiver.is_a?(Prism::LocalVariableReadNode)
+          return false unless receiver.nil? || RECORDS_ROOT_TYPES.include?(receiver.type)
 
           node.arguments.nil? || node.arguments.arguments.all? do |argument|
             (argument.is_a?(Prism::SymbolNode) || argument.is_a?(Prism::StringNode)) &&

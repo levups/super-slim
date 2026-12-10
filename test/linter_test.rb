@@ -478,7 +478,8 @@ class LinterTest < Minitest::Test
       p = @posts.annotate("list").pluck(:id) + @posts.create_with(draft: true).pick(:id)
       p = (@posts.presence || Post.published).pluck(:id)
       ruby:
-        ids = @posts.map { |post| post.comments.pick(:id) }
+        ids = @posts.map { |post| post.comments.pick(:id) } + @posts.map { _1.comments.pick(:id) }
+        ids = @posts.map { it.comments.pick(:id) }
     SLIM
     messages = linter.call("show.html.slim", source).map { |offense| "#{offense.lineno}: #{offense.message.split(" quer").first}" }
     assert_equal ["4: `pluck`", "5: `pick`", "6: `pluck`", "7: `pluck`", "8: `pluck`, `pick`", "9: `pluck`, `pick`",
