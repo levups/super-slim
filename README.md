@@ -165,8 +165,9 @@ comma or the parentheses of a call may differ. If anything else does, it leaves 
 blocks move together with their whitespace for the same reason.
 
 A generator's template, such as `lib/templates/slim/scaffold/_form.html.slim`, is ERB that writes Slim. When a line
-of its markup opens with an ERB tag (`<%- attributes.each do |attribute| -%>`), the formatter leaves the file as it is,
-without reporting it, so `--check` passes. ERB tags within a line, in text or Ruby code, don't stop it.
+of its markup opens with an ERB tag (`<%- attributes.each do |attribute| -%>`), the formatter leaves the whole file as
+it is, without reporting it, so `--check` passes. If Slim can't read the file, it is left alone only when Slim reads
+it without those lines, and refused otherwise. ERB tags within a line, in text or Ruby code, don't stop the formatter.
 
 To also wrap long lines, set a maximum length in `.super-slim.yml`:
 

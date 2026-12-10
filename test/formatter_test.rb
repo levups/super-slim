@@ -84,10 +84,12 @@ class FormatterTest < Minitest::Test
     assert_raises(SuperSlim::Error) { SuperSlim::Formatter.call("div\n  erb:\n    <% if post %>\n") }
     assert_raises(SuperSlim::SyntaxError) { SuperSlim::Formatter.call("<% if post %>\np caf\xE9\n") }
     assert_raises(SuperSlim::SyntaxError) { SuperSlim::Formatter.call("<% if caf\xE9 %>\ndiv\n    p Hello\n<% end %>\n") }
+    assert_raises(SuperSlim::SyntaxError) { SuperSlim::Formatter.call("<% if post\ndiv\n  p(\np 100%>\n") }
   end
 
-  def test_leaves_an_erb_template_with_a_tag_over_several_lines_alone
-    source = "<% if post.published? &&\n     post.image? -%>\n  div\n<% if post.title? -%>\n    p = post.title\n  p = post.body\n<% end -%>\n<% end -%>\n"
+  # ERB's trim mode drops a `<%- -%>` line with its line break: the code goes on after the comma.
+  def test_leaves_an_erb_template_alone_whose_erb_lines_cut_continued_code
+    source = "= simple_form_for(@post) do |f|\n  = f.input :title,\n<%- if attribute.required? -%>\n    required: true,\n<%- end -%>\n    label: \"Title\"\n"
 
     assert_raises(SuperSlim::Error) { SuperSlim::Parser.new.call(source) }
     assert_equal source, SuperSlim::Formatter.call(source)
