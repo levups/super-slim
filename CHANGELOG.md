@@ -2,8 +2,18 @@
 
 ## [Unreleased]
 
-**Changed**
-- CI tests CRuby only, every maintained version: JRuby and `ruby-head` left it.
+## [3.12.0] — 2026-12-10
+
+DatabaseQueries follows scope chains and stops flagging records already loaded, and the formatter leaves generator templates and short calls alone.
+
+**New**
+- DatabaseQueries, off by default, follows a chain back to its model through the scopes in between (`Post.published.count`, `Category.sorted.roots.includes(:children)`), so a template it passed may now be reported. It also knows `ids`, `find_by_sql`, `count_by_sql`, `load_async` and the `async_` methods on any receiver; `calculate` with a Rails operation and a column; and `group`, `unscoped`, `left_joins`, `left_outer_joins`, `second` to `fifth`, `forty_two`, `second_to_last` and `third_to_last` on a model.
+
+**Fixed**
+- DatabaseQueries no longer reports `pluck`, `pick` or `ids` on records the controller loaded (`@posts.pluck(:id)`, `post.comments.pluck(:body)`), which Rails answers without a query. It still reports them on a relation that queries again: after a model, a scope, `find` or `find_by_*`, or an Active Storage or Action Text scope.
+- `super-slim format` leaves Rails generator templates that mix ERB into Slim (`lib/templates/slim/scaffold/_form.html.slim`) unchanged, instead of moving their `= f.input` line out of its wrapper or refusing them. A view with lines that open with `<%`, such as EJS templates inside a `script`, is left whole too.
+- With `max_line_length`, `format` no longer cuts a line after `.sub(\` or `helper_path(\` when only a backslash would cut it: the line stays whole. Lines already cut that way keep their layout until you join them by hand.
+- Under Prism 0.19 (Ruby 3.3 without RuboCop), a byte order mark before a `coding:` comment in a `ruby:` block no longer changes how the linter reads the block.
 
 ## [3.11.0] — 2026-12-01
 
@@ -441,7 +451,8 @@ renders what Slim 5 renders with `format: :html, sort_attrs: false`, byte for by
 - Ruby 3.3 or later, every Ruby still maintained, Rails 8.0 or 8.1 for the railtie, and strscan 3.1.1 or later,
   newer than the one Ruby 3.3 ships.
 
-[Unreleased]: https://github.com/levups/super-slim/compare/v3.11.0...HEAD
+[Unreleased]: https://github.com/levups/super-slim/compare/v3.12.0...HEAD
+[3.12.0]: https://github.com/levups/super-slim/compare/v3.11.0...v3.12.0
 [3.11.0]: https://github.com/levups/super-slim/compare/v3.10.1...v3.11.0
 [3.10.1]: https://github.com/levups/super-slim/compare/v3.10.0...v3.10.1
 [3.10.0]: https://github.com/levups/super-slim/compare/v3.9.0...v3.10.0
