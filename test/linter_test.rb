@@ -492,6 +492,8 @@ class LinterTest < Minitest::Test
       p = @posts.pick("1")
       p = @posts.where(draft: true).pluck(:id)
       p = Report.calculate(params).pluck(:id)
+      p = @posts.with_attached_cover.pluck(:id) + @posts.with_rich_text_body_and_embeds.ids
+      p = @posts.with_all_rich_text.pick(:id)
       ruby:
         ids = @posts.map { |post| post.comments.pick(:id) } + @posts.map { _1.comments.pick(:id) }
         ids = @posts.map { it.comments.pick(:id) }
@@ -500,7 +502,8 @@ class LinterTest < Minitest::Test
     assert_equal ["4: `pluck`", "5: `pick`", "6: `pluck`", "7: `pluck`", "8: `pluck`, `pick`", "9: `pluck`, `pick`",
       "10: `pluck`", "12: `ids`", "13: `pluck`, `pick`, `ids`", "14: `pluck`, `pick`, `where`",
       "15: `ids`, `pluck`, `pick`", "16: `pluck`, `ids`", "17: `pluck`, `ids`", "18: `pluck`",
-      "19: `ids`, `pluck`", "20: `ids`, `pick`", "22: `pick`", "23: `where`", "24: `pluck`"], messages
+      "19: `ids`, `pluck`", "20: `ids`, `pick`", "22: `pick`", "23: `where`", "24: `pluck`",
+      "25: `pluck`, `ids`", "26: `pick`"], messages
   end
 
   def test_database_queries_names_the_constant_as_written_in_code

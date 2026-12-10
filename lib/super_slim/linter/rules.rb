@@ -1102,7 +1102,7 @@ module SuperSlim
           lock strict_loading excluding without except only from in_order_of reset reload spawn dup clone scope default_scoped
           extract_associated page per paginate result accessible_by class model klass base_class find_signed find_signed!
           find_by_token_for find_by_token_for! find_or_create_by find_or_create_by! find_or_initialize_by create_or_find_by
-          create_or_find_by! first_or_create first_or_create! first_or_initialize]).freeze
+          create_or_find_by! first_or_create first_or_create! first_or_initialize with_all_rich_text]).freeze
         # Reported only with the right arguments: a query `pluck` follows may be someone else's `average` or `calculate`.
         MAYBE_QUERIES = %i[average async_average calculate].to_set.freeze
         # 2026-12: types, not classes: Prism 0.19 has no `ItLocalVariableReadNode`, it reads `it` as a call.
@@ -1189,8 +1189,10 @@ module SuperSlim
             end
             return false if receiver.receiver && SCOPE_METHODS.include?(receiver.name) && !attribute_read?(receiver)
             # `find(id)` and `find_by_slug(slug)` read a record from the table, whose associations aren't loaded;
-            # `find { }` is Enumerable's.
-            return false if (receiver.name == :find && receiver.block.nil? && receiver.arguments) || receiver.name.start_with?("find_by_")
+            # `find { }` is Enumerable's. Active Storage and Action Text name their scopes `with_attached_cover`,
+            # `with_rich_text_body`.
+            return false if (receiver.name == :find && receiver.block.nil? && receiver.arguments) ||
+              receiver.name.start_with?("find_by_", "with_attached_", "with_rich_text_")
 
             receiver = unparenthesized(receiver.receiver)
           end
