@@ -2,6 +2,13 @@
 
 ## [Unreleased]
 
+## [3.12.1] — 2026-12-11
+
+The linter runs from any Ractor on Ruby 3.3.
+
+**Fixed**
+- On Ruby 3.3, linting from a Ractor other than the main one no longer fails unless `super_slim/formatter` was required first: `require "super_slim/linter"` now loads all it needs.
+
 ## [3.12.0] — 2026-12-10
 
 DatabaseQueries follows scope chains and stops flagging records already loaded, and the formatter leaves generator templates and short calls alone.
@@ -451,7 +458,8 @@ renders what Slim 5 renders with `format: :html, sort_attrs: false`, byte for by
 - Ruby 3.3 or later, every Ruby still maintained, Rails 8.0 or 8.1 for the railtie, and strscan 3.1.1 or later,
   newer than the one Ruby 3.3 ships.
 
-[Unreleased]: https://github.com/levups/super-slim/compare/v3.12.0...HEAD
+[Unreleased]: https://github.com/levups/super-slim/compare/v3.12.1...HEAD
+[3.12.1]: https://github.com/levups/super-slim/compare/v3.12.0...v3.12.1
 [3.12.0]: https://github.com/levups/super-slim/compare/v3.11.0...v3.12.0
 [3.11.0]: https://github.com/levups/super-slim/compare/v3.10.1...v3.11.0
 [3.10.1]: https://github.com/levups/super-slim/compare/v3.10.0...v3.10.1
