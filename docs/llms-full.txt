@@ -48,7 +48,7 @@ gem "super-slim"
 
 Rails then renders every `.slim` view with SuperSlim, and the digest of a `cache` block changes when a partial it
 renders changes. A partial whose name is computed needs a `/# Template Dependency: orders/line` comment, as in ERB.
-There is nothing to configure. Rails itself is optional, and SuperSlim is tested on Rails 8.0 and later.
+There is nothing to configure. Rails itself is optional, and SuperSlim is tested on Rails 8.1.
 
 To keep Slim as your engine and use only the [linter](https://github.com/levups/super-slim#linter), the [formatter](https://github.com/levups/super-slim#formatter) or the
 [RuboCop plugin](https://github.com/levups/super-slim#rubocop-plugin), add SuperSlim with `require: false`. Rails then never loads it and goes on
@@ -474,7 +474,6 @@ never rendered, because rendering would run their Ruby code. Your own templates 
 ```sh
 bundle install
 bundle exec rake test                                            # SuperSlim's tests, then Slim's own suites
-BUNDLE_GEMFILE=gemfiles/rails_8_0.gemfile bundle exec rake test  # the same on Rails 8.0
 bundle exec rubocop
 FUZZ_SEED=42 FUZZ_CASES=20000 bundle exec ruby -Ilib -Itest test/fuzz_test.rb
 bundle exec ruby -Ilib bench/corpus.rb path/to/app               # compile time and allocations against Slim
@@ -664,7 +663,7 @@ There is no need to switch all at once. The steps below each stand on their own:
 
 A quick look at these saves surprises later:
 
-- **Ruby 3.3 or later**, the C Ruby (SuperSlim relies on `erb/escape`, a C extension, so not JRuby or TruffleRuby). Rails is optional; SuperSlim is tested on Rails 8.0 and later.
+- **Ruby 3.3 or later**, the C Ruby (SuperSlim relies on `erb/escape`, a C extension, so not JRuby or TruffleRuby). Rails is optional; SuperSlim is tested on Rails 8.1.
 - **A test suite that renders your views**, even a modest one. It is what tells you, at each step, that nothing moved.
 - **The few parts of Slim that SuperSlim leaves out**: the XHTML format, custom shortcuts, a handful of embedded engines and plugins. They are [listed in the guide](https://levups.github.io/super-slim/guide.html#left-out), and most fail loudly when the template compiles. One doesn’t: a custom shortcut after a tag (`input&text`) renders as text, so search for those by hand.
 

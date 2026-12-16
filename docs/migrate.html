@@ -56,7 +56,7 @@
     <div class="prose">
       <p>A quick look at these saves surprises later:</p>
       <ul class="checklist">
-        <li><strong>Ruby 3.3 or later</strong>, the C Ruby (SuperSlim relies on <code>erb/escape</code>, a C extension, so not JRuby or TruffleRuby). Rails is optional; SuperSlim is tested on Rails 8.0 and later.</li>
+        <li><strong>Ruby 3.3 or later</strong>, the C Ruby (SuperSlim relies on <code>erb/escape</code>, a C extension, so not JRuby or TruffleRuby). Rails is optional; SuperSlim is tested on Rails 8.1.</li>
         <li><strong>A test suite that renders your views</strong>, even a modest one. It is what tells you, at each step, that nothing moved.</li>
         <li><strong>The few parts of Slim that SuperSlim leaves out</strong>: the XHTML format, custom shortcuts, a handful of embedded engines and plugins. They are <a href="guide.html#left-out">listed in the guide</a>, and most fail loudly when the template compiles. One doesn’t: a custom shortcut after a tag (<code>input&amp;text</code>) renders as text, so search for those by hand.</li>
       </ul>

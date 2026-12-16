@@ -5,8 +5,8 @@ source "https://rubygems.org"
 gemspec
 
 group :development, :test do
-  gem "actionpack", *@rails # gemfiles/rails_8_0.gemfile sets it
-  gem "actionview", *@rails
+  gem "actionpack"
+  gem "actionview"
   gem "benchmark-ips"
   gem "erubi"
   gem "haml"
@@ -14,7 +14,7 @@ group :development, :test do
   gem "markly"
   gem "minitest"
   gem "ostruct"
-  gem "railties", *@rails
+  gem "railties"
   gem "rake"
   gem "rubocop-performance", require: false
   gem "standard", require: false
