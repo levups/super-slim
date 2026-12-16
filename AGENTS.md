@@ -10,7 +10,6 @@ byte for byte, plus a formatter (`super-slim format`) and a linter (`super-slim 
 
 ```sh
 bundle exec rake test                                            # our tests, then Slim's own suites against SuperSlim
-BUNDLE_GEMFILE=gemfiles/rails_8_0.gemfile bundle exec rake test  # the oldest maintained Rails
 bundle exec rubocop
 UPDATE_GOLDEN=1 bundle exec rake test:super_slim                 # rewrites test/golden: review the diff
 FUZZ_SEED=42 FUZZ_CASES=20000 bundle exec ruby -Ilib -Itest test/fuzz_test.rb
