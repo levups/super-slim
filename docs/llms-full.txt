@@ -753,7 +753,7 @@ The agent swaps the engine before the tools, the reverse of the order above: in 
 
 ### If something looks wrong
 
-If a template renders differently on SuperSlim than on Slim with the options of step 2, that is a bug, and we would really like to hear about it. [Open an issue](https://github.com/levups/super-slim/issues/new) with the smallest template that shows it and the HTML each engine renders. The same goes for a formatter change you didn’t expect, a lint rule that gets it wrong, or a step on this page that left you stuck.
+If a template renders differently on SuperSlim than on Slim with the options of step 2, that is a bug, and we would really like to hear about it. One difference is on purpose: only `true` itself renders an attribute without a value, and only `false` and `nil` drop one, so an object that wraps them, such as `SimpleDelegator.new(true)`, renders as text. [Open an issue](https://github.com/levups/super-slim/issues/new) with the smallest template that shows it and the HTML each engine renders. The same goes for a formatter change you didn’t expect, a lint rule that gets it wrong, or a step on this page that left you stuck.
 
 ## SuperSlim Testing
 

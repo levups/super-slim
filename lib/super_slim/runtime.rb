@@ -62,7 +62,8 @@ module SuperSlim
       def attr(name, value, check = true)
         raise InvalidAttributeNameError, "Invalid attribute name '#{name}' was rendered" if check && (name.empty? || name.match?(INVALID_NAME))
 
-        if !key?(name)
+        # As in Slim, a nil or false left by an unescaped hash (`data==`) gives way to a later value.
+        if !self[name]
           self[name] = value
         elsif name == "class"
           self[name] = "#{self[name]} #{value}"
