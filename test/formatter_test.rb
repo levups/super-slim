@@ -149,6 +149,10 @@ class FormatterTest < Minitest::Test
     assert_equal expected, SuperSlim::Formatter.new(max_line_length: 20).call(source)
   end
 
+  def test_a_literal_class_before_a_conditional_one_becomes_a_shortcut
+    assert_wraps %(a.nav-link class=("active" if current) href=url Home\n), %(a class="nav-link" class=("active" if current) href=url Home\n), max_line_length: 80
+  end
+
   def test_format_off_without_on_leaves_the_rest_of_its_block_as_written
     assert_formats "p = 1\n/ super-slim:format off\np  =  2\ndiv(a=\"1\"   b=\"2\")\n", "p  =  1\n/ super-slim:format off\np  =  2\ndiv(a=\"1\"   b=\"2\")\n"
     assert_formats "div\n  div\n    / super-slim:format off\n    p    a\n  span\n    b = 1\n",
