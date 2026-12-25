@@ -42,6 +42,8 @@ module SuperSlim
       HYPHENATED = %w[data aria].freeze
       # Far deeper than any page needs, and short of the stack a hash referring to itself would exhaust.
       MAX_HYPHENATED_DEPTH = 100
+      MAX_CACHED_NAMES = 256
+      MAX_CACHED_NAME_BYTES = 128
 
       # Names are checked unless the compiler already found them valid: those from render-time data always are.
       def code_attr(name, escape, value, check = true)
@@ -56,7 +58,23 @@ module SuperSlim
       end
 
       def splat_attrs(splat)
-        splat.each { |name, value| code_attr(name.is_a?(Symbol) ? name.name : name.to_s, true, value) }
+        # A symbol always spells the same name. Remember only names that attr
+        # checked, never skipped values, nested keys or the special class merge.
+        names = Ractor.current[:super_slim_attribute_names] ||= {}.compare_by_identity
+        splat.each do |key, value|
+          if (name = names[key])
+            attr(name, escape(true, value), false) if value != false && !value.nil?
+          elsif Symbol === key && key != :class && key != :data && key != :aria
+            next unless value != false && !value.nil?
+
+            name = key.name
+            rendered = attr(name, escape(true, value))
+            names[key] = name if names.size < MAX_CACHED_NAMES && name.bytesize <= MAX_CACHED_NAME_BYTES
+            rendered
+          else
+            code_attr(key.is_a?(Symbol) ? key.name : key.to_s, true, value)
+          end
+        end
       end
 
       def attr(name, value, check = true)
