@@ -71,11 +71,12 @@ module SuperSlim
         end
       end
 
-      def build_tag(content = nil)
+      # Rails' `capture` returns nil for a block that renders nothing: only `false` means a tag written without content.
+      def build_tag(content = false)
         tag = delete("tag").to_s
         tag = "div" if tag.empty?
         raise InvalidTagNameError, "Invalid tag name '#{tag}' was rendered" unless tag.match?(VALID_TAG)
-        content ? "<#{tag}#{self}>#{content}</#{tag}>" : "<#{tag}#{self} />"
+        (content == false) ? "<#{tag}#{self} />" : "<#{tag}#{self}>#{content}</#{tag}>"
       end
 
       def to_s
