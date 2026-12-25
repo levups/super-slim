@@ -4,9 +4,9 @@
 _buf = +""
 _buf << "<main class=\"blog\"><h1>".freeze; _buf << ::ERB::Escape.html_escape((title))
 _buf << "</h1>".freeze; posts.each do |post|
-_buf << "<article".freeze; _super_slim1 = (true if post.featured); _buf << (_super_slim1 ? " class=\"card featured\"".freeze : " class=\"card\"".freeze).to_s; case (_super_slim2 = post.id); when true; _buf << " data-id".freeze; when false, nil; else; _buf << " data-id=\"".freeze; _buf << ::ERB::Escape.html_escape((_super_slim2)); _buf << "\"".freeze; end
-_buf << "><a class=\"stretched-link\"".freeze; case (_super_slim3 = post.url); when true; _buf << " href".freeze; when false, nil; else; _buf << " href=\"".freeze; _buf << ::ERB::Escape.html_escape((_super_slim3)); _buf << "\"".freeze; end; case (_super_slim4 = post.title); when true; _buf << " title".freeze; when false, nil; else; _buf << " title=\"".freeze; _buf << ::ERB::Escape.html_escape((_super_slim4)); _buf << "\"".freeze; end
-_buf << "><img".freeze; case (_super_slim5 = post.title); when true; _buf << " alt".freeze; when false, nil; else; _buf << " alt=\"".freeze; _buf << ::ERB::Escape.html_escape((_super_slim5)); _buf << "\"".freeze; end; _buf << " loading=\"lazy\" src=\"/images/".freeze; _buf << ::ERB::Escape.html_escape((post.id))
+_buf << "<article".freeze; if post.featured; _buf << " class=\"card featured\"".freeze; else; _buf << " class=\"card\"".freeze; end; case (_super_slim1 = post.id); when true; _buf << " data-id".freeze; when false, nil; else; _buf << " data-id=\"".freeze; _buf << ::ERB::Escape.html_escape((_super_slim1)); _buf << "\"".freeze; end
+_buf << "><a class=\"stretched-link\"".freeze; case (_super_slim2 = post.url); when true; _buf << " href".freeze; when false, nil; else; _buf << " href=\"".freeze; _buf << ::ERB::Escape.html_escape((_super_slim2)); _buf << "\"".freeze; end; case (_super_slim3 = post.title); when true; _buf << " title".freeze; when false, nil; else; _buf << " title=\"".freeze; _buf << ::ERB::Escape.html_escape((_super_slim3)); _buf << "\"".freeze; end
+_buf << "><img".freeze; case (_super_slim4 = post.title); when true; _buf << " alt".freeze; when false, nil; else; _buf << " alt=\"".freeze; _buf << ::ERB::Escape.html_escape((_super_slim4)); _buf << "\"".freeze; end; _buf << " loading=\"lazy\" src=\"/images/".freeze; _buf << ::ERB::Escape.html_escape((post.id))
 
 _buf << ".webp\"></a><div class=\"card-body\"><h2 class=\"card-title\">".freeze; _buf << ::ERB::Escape.html_escape((post.title))
 
@@ -17,15 +17,15 @@ _buf << "</span> <span class=\"label\">comments</span></p>".freeze; if post.tags
 
 _buf << "<ul class=\"tags\">".freeze; post.tags.each do |tag|
 _buf << "<li class=\"tag tag-".freeze; _buf << ::ERB::Escape.html_escape((tag)); _buf << "\">".freeze; _buf << ::ERB::Escape.html_escape((tag))
-_buf << "</li>".freeze; end; _buf << "</ul>".freeze; end; _buf << "<button class=\"btn\" data-action=\"click-&gt;post#save\"".freeze; case (_super_slim6 = post.draft); when true; _buf << " disabled".freeze; when false, nil; else; _buf << " disabled=\"".freeze; _buf << ::ERB::Escape.html_escape((_super_slim6)); _buf << "\"".freeze; end
+_buf << "</li>".freeze; end; _buf << "</ul>".freeze; end; _buf << "<button class=\"btn\" data-action=\"click-&gt;post#save\"".freeze; case (_super_slim5 = post.draft); when true; _buf << " disabled".freeze; when false, nil; else; _buf << " disabled=\"".freeze; _buf << ::ERB::Escape.html_escape((_super_slim5)); _buf << "\"".freeze; end
 _buf << " type=\"button\">Save</button></div></article>".freeze; end; _buf << "</main>".freeze; _buf
 ~~~~~~~~ super_slim: rails
 @output_buffer = output_buffer || ActionView::OutputBuffer.new
 @output_buffer.safe_concat("<main class=\"blog\"><h1>".freeze); @output_buffer << (title)
 @output_buffer.safe_concat("</h1>".freeze); posts.each do |post|
-@output_buffer.safe_concat("<article".freeze); _super_slim1 = (true if post.featured); @output_buffer.safe_concat((_super_slim1 ? " class=\"card featured\"".freeze : " class=\"card\"".freeze).to_s); case (_super_slim2 = post.id); when true; @output_buffer.safe_concat(" data-id".freeze); when false, nil; else; @output_buffer.safe_concat(" data-id=\"".freeze); @output_buffer << (_super_slim2); @output_buffer.safe_concat("\"".freeze); end
-@output_buffer.safe_concat("><a class=\"stretched-link\"".freeze); case (_super_slim3 = post.url); when true; @output_buffer.safe_concat(" href".freeze); when false, nil; else; @output_buffer.safe_concat(" href=\"".freeze); @output_buffer << (_super_slim3); @output_buffer.safe_concat("\"".freeze); end; case (_super_slim4 = post.title); when true; @output_buffer.safe_concat(" title".freeze); when false, nil; else; @output_buffer.safe_concat(" title=\"".freeze); @output_buffer << (_super_slim4); @output_buffer.safe_concat("\"".freeze); end
-@output_buffer.safe_concat("><img".freeze); case (_super_slim5 = post.title); when true; @output_buffer.safe_concat(" alt".freeze); when false, nil; else; @output_buffer.safe_concat(" alt=\"".freeze); @output_buffer << (_super_slim5); @output_buffer.safe_concat("\"".freeze); end; @output_buffer.safe_concat(" loading=\"lazy\" src=\"/images/".freeze); @output_buffer << (post.id)
+@output_buffer.safe_concat("<article".freeze); if post.featured; @output_buffer.safe_concat(" class=\"card featured\"".freeze); else; @output_buffer.safe_concat(" class=\"card\"".freeze); end; case (_super_slim1 = post.id); when true; @output_buffer.safe_concat(" data-id".freeze); when false, nil; else; @output_buffer.safe_concat(" data-id=\"".freeze); @output_buffer << (_super_slim1); @output_buffer.safe_concat("\"".freeze); end
+@output_buffer.safe_concat("><a class=\"stretched-link\"".freeze); case (_super_slim2 = post.url); when true; @output_buffer.safe_concat(" href".freeze); when false, nil; else; @output_buffer.safe_concat(" href=\"".freeze); @output_buffer << (_super_slim2); @output_buffer.safe_concat("\"".freeze); end; case (_super_slim3 = post.title); when true; @output_buffer.safe_concat(" title".freeze); when false, nil; else; @output_buffer.safe_concat(" title=\"".freeze); @output_buffer << (_super_slim3); @output_buffer.safe_concat("\"".freeze); end
+@output_buffer.safe_concat("><img".freeze); case (_super_slim4 = post.title); when true; @output_buffer.safe_concat(" alt".freeze); when false, nil; else; @output_buffer.safe_concat(" alt=\"".freeze); @output_buffer << (_super_slim4); @output_buffer.safe_concat("\"".freeze); end; @output_buffer.safe_concat(" loading=\"lazy\" src=\"/images/".freeze); @output_buffer << (post.id)
 
 @output_buffer.safe_concat(".webp\"></a><div class=\"card-body\"><h2 class=\"card-title\">".freeze); @output_buffer << (post.title)
 
@@ -36,7 +36,7 @@ _buf << " type=\"button\">Save</button></div></article>".freeze; end; _buf << "<
 
 @output_buffer.safe_concat("<ul class=\"tags\">".freeze); post.tags.each do |tag|
 @output_buffer.safe_concat("<li class=\"tag tag-".freeze); @output_buffer << (tag); @output_buffer.safe_concat("\">".freeze); @output_buffer << (tag)
-@output_buffer.safe_concat("</li>".freeze); end; @output_buffer.safe_concat("</ul>".freeze); end; @output_buffer.safe_concat("<button class=\"btn\" data-action=\"click-&gt;post#save\"".freeze); case (_super_slim6 = post.draft); when true; @output_buffer.safe_concat(" disabled".freeze); when false, nil; else; @output_buffer.safe_concat(" disabled=\"".freeze); @output_buffer << (_super_slim6); @output_buffer.safe_concat("\"".freeze); end
+@output_buffer.safe_concat("</li>".freeze); end; @output_buffer.safe_concat("</ul>".freeze); end; @output_buffer.safe_concat("<button class=\"btn\" data-action=\"click-&gt;post#save\"".freeze); case (_super_slim5 = post.draft); when true; @output_buffer.safe_concat(" disabled".freeze); when false, nil; else; @output_buffer.safe_concat(" disabled=\"".freeze); @output_buffer << (_super_slim5); @output_buffer.safe_concat("\"".freeze); end
 @output_buffer.safe_concat(" type=\"button\">Save</button></div></article>".freeze); end; @output_buffer.safe_concat("</main>".freeze); @output_buffer
 ~~~~~~~~ super_slim: fmt
 main.blog
