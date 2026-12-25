@@ -100,6 +100,10 @@ module SuperSlim
       end
 
       def escape(escape, value)
+        # Comparing an integer with true exits YJIT on Ruby 4.0. Keep the
+        # comparison for other objects, which can define their own ==.
+        return Runtime.escape_html(value) if escape && Integer === value
+
         (!escape || value == true) ? value : Runtime.escape_html(value)
       end
     end
@@ -109,6 +113,9 @@ module SuperSlim
       private
 
       def escape(escape, value)
+        # As in Attributes#escape, skip the comparison with true for integers.
+        return Runtime.escape_html_safe(value) if escape && Integer === value
+
         (!escape || value == true) ? value : Runtime.escape_html_safe(value)
       end
     end
