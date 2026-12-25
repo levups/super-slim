@@ -10,6 +10,8 @@ module SuperSlim
     VOID_ELEMENTS = %w[area base br col embed hr img input keygen link menuitem meta param source track wbr].to_h { [_1, true] }.freeze
     HYPHENATED_ATTRIBUTES = %w[data aria].freeze
     MAX_SCANNED_ATTRIBUTES = 8
+    MAX_CLASS_SUFFIX_BYTES = 256
+    CONDITIONAL_CLASS = /\A\((["'])([a-zA-Z0-9_ :.-]+)\1 (if|unless) (@?\w+(?:\.\w+)*[?!]?(?:\[:\w+\]|\(\w+\))?)\)\z/
     DOCTYPES = {
       html: {
         "5" => "<!DOCTYPE html>",
@@ -59,6 +61,7 @@ module SuperSlim
     def call(nodes)
       @code = +""
       @static = +""
+      @conditional_class = nil
       @variable_count = 0
       @buffer = @rails ? OutputBuffer.new : StringBuffer.new("_buf", @escape_function)
 
@@ -256,6 +259,8 @@ module SuperSlim
         if attributes.all? { _1.name != "class" || _1.is_a?(StaticAttribute) }
           compile_static_classes(attributes)
         else
+          next if compile_conditional_class(attributes)
+
           compile_class_attribute(attributes.filter_map { attribute_parts(_1) if _1.name == "class" })
         end
       end
@@ -271,6 +276,25 @@ module SuperSlim
         opened = true
       end
       @static << '"' if opened
+    end
+
+    # Keep the opening tag before the predicate, which may write to the buffer or raise.
+    # Restrict the literal to class names that need neither Ruby nor HTML escaping.
+    def compile_conditional_class(attributes)
+      last = attributes.rindex { _1.name == "class" }
+      attribute = attributes[last]
+      return unless attribute.is_a?(CodeAttribute) && (match = CONDITIONAL_CLASS.match(attribute.code))
+
+      shortcuts = attributes[0...last].select { _1.name == "class" }
+      return unless shortcuts.all?(StaticAttribute)
+
+      prefix = shortcuts.filter_map { _1.value unless _1.value.empty? }.join(" ")
+      _, literal, keyword, predicate = match.captures
+      enabled = prefix.empty? ? literal : "#{prefix} #{literal}"
+      condition = new_variable
+      emit_code("#{condition} = (true #{keyword} #{predicate})")
+      @conditional_class = [condition, %( class="#{enabled}"), prefix.empty? ? +"" : %( class="#{prefix}")]
+      true
     end
 
     def runtime_attribute?(attribute)
@@ -538,6 +562,23 @@ module SuperSlim
     end
 
     def flush_static
+      if @conditional_class
+        condition, enabled, disabled = @conditional_class
+        @conditional_class = nil
+        # Bound the amount of neighbouring markup duplicated in the generated Ruby.
+        if @static.bytesize <= MAX_CLASS_SUFFIX_BYTES
+          enabled << @static
+          disabled << @static
+          @static.clear
+        end
+        separate_statement
+        if disabled.empty?
+          @buffer.static(@code, enabled)
+          @code << " if " << condition
+        else
+          @buffer.raw(@code, "#{condition} ? #{frozen_literal(enabled)} : #{frozen_literal(disabled)}")
+        end
+      end
       return if @static.empty?
 
       separate_statement
