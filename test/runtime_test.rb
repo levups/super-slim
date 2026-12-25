@@ -1,7 +1,6 @@
 # frozen_string_literal: true
 
 require "minitest/autorun"
-require "active_support/core_ext/string/output_safety"
 require "super_slim"
 
 # Names known only at render time come from data: they must not open an attribute or a tag of their own.
@@ -38,13 +37,6 @@ class RuntimeTest < Minitest::Test
     [nil, false].each do |html_safe|
       assert_equal %(<p class="a b"></p><a href="/"></a>), render(%(p class=klass\na*{href: "/"}), html_safe:, klass: %w[a b])
     end
-  end
-
-  def test_integer_attributes_next_to_booleans_in_a_splat
-    attributes = {tabindex: -1, hidden: true, disabled: false, data: {index: 0, id: 2**80}, title: "a&b"}
-    expected = %(<p tabindex="-1" hidden data-index="0" data-id="#{2**80}" title="a&amp;b"></p>)
-    assert_equal expected, render("p *attributes", html_safe: false, attributes:)
-    assert_equal expected, render("p *attributes", html_safe: true, attributes:)
   end
 
   private

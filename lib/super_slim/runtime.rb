@@ -48,9 +48,9 @@ module SuperSlim
         if name == "class"
           value = value.is_a?(Array) ? value.join(" ") : value.to_s
           attr(name, escape(escape, value), false) unless value.empty?
-        elsif HYPHENATED.include?(name) && value.is_a?(Hash)
+        elsif value.is_a?(Hash) && HYPHENATED.include?(name)
           hyphenated_attr(name, escape, value)
-        elsif value != false && !value.nil?
+        elsif value
           attr(name, escape(escape, value), check)
         end
       end
@@ -82,7 +82,7 @@ module SuperSlim
         html = +""
         each do |name, value|
           html << " " << name
-          html << %(=") << value.to_s << %(") unless value == true
+          html << %(=") << value.to_s << %(") unless true.equal?(value)
         end
         html
       end
@@ -99,12 +99,9 @@ module SuperSlim
         end
       end
 
+      # 2026-12: `value == true` leaves YJIT's compiled code when the value is an integer (Ruby 3.3 to 4.1).
       def escape(escape, value)
-        # Comparing an integer with true exits YJIT on Ruby 4.0. Keep the
-        # comparison for other objects, which can define their own ==.
-        return Runtime.escape_html(value) if escape && Integer === value
-
-        (!escape || value == true) ? value : Runtime.escape_html(value)
+        (!escape || true.equal?(value)) ? value : Runtime.escape_html(value)
       end
     end
 
@@ -113,10 +110,7 @@ module SuperSlim
       private
 
       def escape(escape, value)
-        # As in Attributes#escape, skip the comparison with true for integers.
-        return Runtime.escape_html_safe(value) if escape && Integer === value
-
-        (!escape || value == true) ? value : Runtime.escape_html_safe(value)
+        (!escape || true.equal?(value)) ? value : Runtime.escape_html_safe(value)
       end
     end
   end
