@@ -5,6 +5,11 @@ require "slim"
 require "super_slim"
 
 class FormatterTest < Minitest::Test
+  def test_structure_after_a_multiline_expression_and_a_blank_line
+    expected = "section\n  = title(\n    user)\n\n  p Hi\nfooter\n"
+    assert_formats expected, "section\n    = title(\n      user)\n\n    p Hi\nfooter\n"
+  end
+
   def test_indents_two_spaces_per_level
     assert_formats "ul\n  li\n    a href=\"/\" Home\n", "ul\n    li\n       a href=\"/\" Home\n"
   end
