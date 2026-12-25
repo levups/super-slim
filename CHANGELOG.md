@@ -2,6 +2,22 @@
 
 ## [Unreleased]
 
+## [3.13.0] — 2026-12-25
+
+Tags with attribute splats render in 15 to 35% less time, and empty dynamic tags close properly in Rails.
+
+**Breaking**
+- In a `*splat`, only `true` itself renders an attribute without a value, and only `false` and `nil` drop one. An object that wraps them renders as text: `*{hidden: SimpleDelegator.new(true)}` gives `hidden="true"`, where Slim gives `hidden`. In `data` and `aria` hashes, this applies to a wrapped `true`. Attributes written on the tag (`hidden=flag`) already worked this way.
+
+**Faster**
+- Tags with a `*splat`: 24 links render in 22% less CPU time without JIT and 35% less with YJIT, a form of 12 fields in 15% and 23% less. Tags with a `data=` or `aria=` hash gain too.
+- `.card class=("featured" if post[:featured])` compiles to a plain condition: a list of 24 cards renders in 10% less CPU time without JIT and 5% less with YJIT, with 12 fewer allocations.
+
+**Fixed**
+- In Rails, a dynamic tag whose content renders nothing, such as `*{tag: "ul"}` around an empty loop, renders `<ul></ul>` instead of `<ul />`, which browsers leave open around the elements that follow.
+- An object whose `nil?` is true but that isn't `nil` renders in a `*splat`, as in Slim, instead of disappearing.
+- `a data=={id: nil} data-id="7"` renders the later value, as in Slim, instead of raising "Multiple data-id attributes specified".
+
 ## [3.12.1] — 2026-12-11
 
 The linter runs from any Ractor on Ruby 3.3.
@@ -458,7 +474,8 @@ renders what Slim 5 renders with `format: :html, sort_attrs: false`, byte for by
 - Ruby 3.3 or later, every Ruby still maintained, Rails 8.0 or 8.1 for the railtie, and strscan 3.1.1 or later,
   newer than the one Ruby 3.3 ships.
 
-[Unreleased]: https://github.com/levups/super-slim/compare/v3.12.1...HEAD
+[Unreleased]: https://github.com/levups/super-slim/compare/v3.13.0...HEAD
+[3.13.0]: https://github.com/levups/super-slim/compare/v3.12.1...v3.13.0
 [3.12.1]: https://github.com/levups/super-slim/compare/v3.12.0...v3.12.1
 [3.12.0]: https://github.com/levups/super-slim/compare/v3.11.0...v3.12.0
 [3.11.0]: https://github.com/levups/super-slim/compare/v3.10.1...v3.11.0
