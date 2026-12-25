@@ -1,5 +1,5 @@
 ~~~~~~~~ super_slim: html
-<p title="&lt;t&gt;" data-x="1" disabled>Splat</p><p title="&lt;t&gt;" data-x="1" disabled>Splat without space</p><a class="base extra" href="/search?q=a&amp;b=&lt;c&gt;">Literal splat</a><a class="base static dyn ">Merge with splat</a><input type="text" value="&lt;b class=&quot;x&quot;&gt;&amp;&#39;&quot;&lt;/b&gt;"><div data-x="1" aria-label="Label"></div><section>Dynamic tag</section><section class="k" id="dyn">Dynamic tag with attributes</section><p data-user_id="1" data-nested-deep="&lt;v&gt;" data-flag data-off="false" data-none="" data-list="[1, 2]">Data hash</p><p aria-label="Close" aria-hidden>Aria hash</p><p>Data nil</p><p data="plain">Data string</p><section class="empty-loop"></section><section class="closed" />
+<p title="&lt;t&gt;" data-x="1" disabled>Splat</p><p title="&lt;t&gt;" data-x="1" disabled>Splat without space</p><a class="base extra" href="/search?q=a&amp;b=&lt;c&gt;">Literal splat</a><a class="base static dyn ">Merge with splat</a><input type="text" value="&lt;b class=&quot;x&quot;&gt;&amp;&#39;&quot;&lt;/b&gt;"><div data-x="1" aria-label="Label"></div><section>Dynamic tag</section><section class="k" id="dyn">Dynamic tag with attributes</section><p data-user_id="1" data-nested-deep="&lt;v&gt;" data-flag data-off="false" data-none="" data-list="[1, 2]">Data hash</p><p aria-label="Close" aria-hidden>Aria hash</p><p>Data nil</p><p data="plain">Data string</p><section class="empty-loop"></section><section class="closed" /><a data-id="7" data-name="n">Empty value replaced</a>
 ~~~~~~~~ super_slim: tilt
 _buf = +""; _buf << "<p".freeze; _super_slim1 = ::SuperSlim::Runtime::Attributes.new; _super_slim1.splat_attrs((attributes)); _buf << (_super_slim1).to_s
 _buf << ">Splat</p><p".freeze; _super_slim2 = ::SuperSlim::Runtime::Attributes.new; _super_slim2.splat_attrs((attributes)); _buf << (_super_slim2).to_s
@@ -17,7 +17,8 @@ _buf << ">Data nil</p><p data=\"plain\">Data string</p>".freeze; _super_slim14 =
 [].each do |post|
 _super_slim15 << "<p>".freeze; _super_slim15 << ::ERB::Escape.html_escape((post))
 _super_slim15 << "</p>".freeze; end; _buf << (_super_slim14.build_tag(_super_slim15)).to_s; _super_slim16 = ::SuperSlim::Runtime::Attributes.new; _super_slim16.splat_attrs(({tag: tag_name, class: "closed"})); _buf << (_super_slim16.build_tag).to_s
-_buf
+_buf << "<a".freeze; _super_slim17 = ::SuperSlim::Runtime::Attributes.new; _super_slim17.code_attr("data".freeze, false, ({id: nil, name: "n"}), false); _super_slim17.attr("data-id".freeze, "7".freeze, false); _buf << (_super_slim17).to_s
+_buf << ">Empty value replaced</a>".freeze; _buf
 ~~~~~~~~ super_slim: rails
 @output_buffer = output_buffer || ActionView::OutputBuffer.new; @output_buffer.safe_concat("<p".freeze); _super_slim1 = ::SuperSlim::Runtime::HtmlSafeAttributes.new; _super_slim1.splat_attrs((attributes)); @output_buffer.safe_concat((_super_slim1).to_s)
 @output_buffer.safe_concat(">Splat</p><p".freeze); _super_slim2 = ::SuperSlim::Runtime::HtmlSafeAttributes.new; _super_slim2.splat_attrs((attributes)); @output_buffer.safe_concat((_super_slim2).to_s)
@@ -35,7 +36,8 @@ _super_slim9 = ::SuperSlim::Runtime::HtmlSafeAttributes.new; _super_slim9.splat_
 [].each do |post|
 @output_buffer.safe_concat("<p>".freeze); @output_buffer << (post)
 @output_buffer.safe_concat("</p>".freeze); end; end; @output_buffer.safe_concat((_super_slim14.build_tag(_super_slim15)).to_s); _super_slim16 = ::SuperSlim::Runtime::HtmlSafeAttributes.new; _super_slim16.splat_attrs(({tag: tag_name, class: "closed"})); @output_buffer.safe_concat((_super_slim16.build_tag).to_s)
-@output_buffer
+@output_buffer.safe_concat("<a".freeze); _super_slim17 = ::SuperSlim::Runtime::HtmlSafeAttributes.new; _super_slim17.code_attr("data".freeze, false, ({id: nil, name: "n"}), false); _super_slim17.attr("data-id".freeze, "7".freeze, false); @output_buffer.safe_concat((_super_slim17).to_s)
+@output_buffer.safe_concat(">Empty value replaced</a>".freeze); @output_buffer
 ~~~~~~~~ super_slim: fmt
 p *attributes Splat
 p*attributes Splat without space
@@ -53,6 +55,7 @@ p data="plain" Data string
   - [].each do |post|
     p = post
 *{tag: tag_name, class: "closed"} /
+a data=={id: nil, name: "n"} data-id="7" Empty value replaced
 ~~~~~~~~ super_slim: lint
 1: [HardcodedText] Translate `Splat` instead of writing it in the template
 2: [HardcodedText] Translate `Splat without space` instead of writing it in the template
@@ -64,3 +67,6 @@ p data="plain" Data string
 10: [HardcodedText] Translate `Aria hash` instead of writing it in the template
 11: [HardcodedText] Translate `Data nil` instead of writing it in the template
 12: [HardcodedText] Translate `Data string` instead of writing it in the template
+17: [AnchorHref] A link without `href` is not a link: use a `button` for actions
+17: [UnescapedOutput] `==` skips HTML escaping: output with `=`, or render HTML from a translation key ending in `_html`
+17: [HardcodedText] Translate `Empty value replaced` instead of writing it in the template

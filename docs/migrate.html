@@ -134,7 +134,7 @@ Finish with a summary: what you rewrote by hand, the HTML that changed in step 1
   <section id="help" aria-labelledby="help-title">
     <h2 id="help-title">If something looks wrong</h2>
     <div class="prose">
-      <p>If a template renders differently on SuperSlim than on Slim with the options of step 2, that is a bug, and we would really like to hear about it. <a href="https://github.com/levups/super-slim/issues/new">Open an issue</a> with the smallest template that shows it and the HTML each engine renders. The same goes for a formatter change you didn’t expect, a lint rule that gets it wrong, or a step on this page that left you stuck.</p>
+      <p>If a template renders differently on SuperSlim than on Slim with the options of step 2, that is a bug, and we would really like to hear about it. One difference is on purpose: only <code>true</code> itself renders an attribute without a value, and only <code>false</code> and <code>nil</code> drop one, so an object that wraps them, such as <code>SimpleDelegator.new(true)</code>, renders as text. <a href="https://github.com/levups/super-slim/issues/new">Open an issue</a> with the smallest template that shows it and the HTML each engine renders. The same goes for a formatter change you didn’t expect, a lint rule that gets it wrong, or a step on this page that left you stuck.</p>
     </div>
   </section>
 
