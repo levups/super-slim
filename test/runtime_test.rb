@@ -16,6 +16,23 @@ class RuntimeTest < Minitest::Test
     assert_raises(SuperSlim::InvalidAttributeNameError) { render(%(a*attributes x\u0001y="1"), attributes: {}) }
   end
 
+  def test_dynamic_attribute_uses_the_value_once_and_only_true_is_bare
+    truthy = Object.new
+    def truthy.==(_other) = true
+    def truthy.to_s = "a&b"
+
+    values = [nil, false, 0, "", true, truthy]
+    source = "- values.size.times do\n  p title=values.shift"
+    expected = '<p></p><p></p><p title="0"></p><p title=""></p><p title></p><p title="a&amp;b"></p>'
+    assert_equal expected, render(source, values:)
+    assert_empty values
+  end
+
+  def test_dynamic_attribute_can_end_in_a_separate_expression
+    assert_equal "<p></p>", render("p title=true;nil")
+    assert_equal '<p title=""></p>', render("p title=nil;42")
+  end
+
   def test_separators_in_a_splat_key_cannot_add_an_attribute
     assert_raises(SuperSlim::InvalidAttributeNameError) { render("a*attributes", attributes: {"title\nonclick" => "alert(1)"}) }
     assert_raises(SuperSlim::InvalidAttributeNameError) { render("a*attributes", attributes: {"" => "x"}) }

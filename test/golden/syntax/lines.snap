@@ -13,7 +13,7 @@ middle = items[1]
 _buf << ::ERB::Escape.html_escape((middle))
 
 
-_buf << "<a title=\"spread\nover\nthree lines\"".freeze; case (_super_slim1 = url); when true; _buf << " href".freeze; when false, nil; else; _buf << " href=\"".freeze; _buf << ::ERB::Escape.html_escape((_super_slim1)); _buf << "\"".freeze; end; _buf << ">".freeze; _buf << ::ERB::Escape.html_escape((last))
+_buf << "<a title=\"spread\nover\nthree lines\"".freeze; if true.equal?((_super_slim1 = url)); _buf << " href".freeze; elsif _super_slim1; _buf << " href=\"".freeze; _buf << ::ERB::Escape.html_escape((_super_slim1)); _buf << "\"".freeze; end; _buf << ">".freeze; _buf << ::ERB::Escape.html_escape((last))
 
 _buf << "</a><a title=\"joined  by backslash\">".freeze; _buf << ::ERB::Escape.html_escape((number))
 _buf << "</a><p>".freeze; _buf << ::ERB::Escape.html_escape((title))
@@ -29,7 +29,7 @@ middle = items[1]
 @output_buffer << (middle)
 
 
-@output_buffer.safe_concat("<a title=\"spread\nover\nthree lines\"".freeze); case (_super_slim1 = url); when true; @output_buffer.safe_concat(" href".freeze); when false, nil; else; @output_buffer.safe_concat(" href=\"".freeze); @output_buffer << (_super_slim1); @output_buffer.safe_concat("\"".freeze); end; @output_buffer.safe_concat(">".freeze); @output_buffer << (last)
+@output_buffer.safe_concat("<a title=\"spread\nover\nthree lines\"".freeze); if true.equal?((_super_slim1 = url)); @output_buffer.safe_concat(" href".freeze); elsif _super_slim1; @output_buffer.safe_concat(" href=\"".freeze); @output_buffer << (_super_slim1); @output_buffer.safe_concat("\"".freeze); end; @output_buffer.safe_concat(">".freeze); @output_buffer << (last)
 
 @output_buffer.safe_concat("</a><a title=\"joined  by backslash\">".freeze); @output_buffer << (number)
 @output_buffer.safe_concat("</a><p>".freeze); @output_buffer << (title)
