@@ -75,6 +75,11 @@ class RuboCopTest < Minitest::Test
     assert_equal template, autocorrected(template)
   end
 
+  def test_autocorrection_splits_no_line_of_ruby
+    template = "ruby:\n  def a # note\n    <<~sql\n      SELECT 1\n    sql\n  end\n- a($!)\n"
+    assert_equal "#{template}- b if d && c\n", autocorrected("#{template}- b if c if d\n")
+  end
+
   def test_autocorrection_of_a_ruby_block_below_a_multiline_attribute
     template = "ruby x=\":\n🎬\"\n  a = [1,2]\np = foo( 1 )\n"
     assert_equal "ruby x=\":\n🎬\"\n  a = [1, 2]\np = foo(1)\n", autocorrected(template)
