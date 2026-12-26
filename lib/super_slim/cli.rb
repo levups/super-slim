@@ -26,6 +26,8 @@ module SuperSlim
     # File names and template text reach the terminal and CI logs, where escapes and a `::` line are commands, and
     # bidirectional overrides reorder what a reader sees. A backslash is escaped too, so that `\e` can only be one.
     CONTROL_CHARACTER = /[\x00-\x08\x0a-\x1f\x7f\u0080-\u009f\u061c\u200e\u200f\u202a-\u202e\u2066-\u2069\\]/
+    # The same for ASCII text, nearly all of it: characters past ASCII make a regexp several times slower, matching or not.
+    ASCII_CONTROL_CHARACTER = /[\x00-\x08\x0a-\x1f\x7f\\]/
     # What a GitHub workflow command reads as the end of its message, or of one of its properties.
     GITHUB_DATA_ESCAPE_BY_CHARACTER = {"%" => "%25", "\r" => "%0D", "\n" => "%0A"}.freeze
     GITHUB_PROPERTY_ESCAPE_BY_CHARACTER = GITHUB_DATA_ESCAPE_BY_CHARACTER.merge(":" => "%3A", "," => "%2C").freeze
@@ -400,8 +402,10 @@ module SuperSlim
 
     def printable(text)
       text = text.dup.force_encoding(Encoding::UTF_8) if text.encoding == Encoding::BINARY
+      text = text.scrub
+      control_character = text.ascii_only? ? ASCII_CONTROL_CHARACTER : CONTROL_CHARACTER
       # GitHub's runner also reads `##[command]` anywhere in a line: `##[stop-commands]` would swallow the annotations.
-      text.scrub.gsub(CONTROL_CHARACTER) { |character| (character.ord > 0x7f) ? Kernel.format("\\u%04X", character.ord) : character.inspect[1...-1] }.gsub("##[", "#\\x23[")
+      text.gsub(control_character) { |character| (character.ord > 0x7f) ? Kernel.format("\\u%04X", character.ord) : character.inspect[1...-1] }.gsub("##[", "#\\x23[")
     end
   end
 end
