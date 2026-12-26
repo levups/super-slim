@@ -614,18 +614,20 @@ module SuperSlim
 
     def parse_ruby_code(outer_closing)
       first = source_offset if @outline
-      code = +""
+      # Slice once per physical line. Only continuations need an accumulator.
+      start = @scanner.pos
+      code = nil
       depth = 0
       opening = closing = nil
       code_end = CODE_END_BY_CLOSING[outer_closing]
 
       until @scanner.eos? || (depth == 0 && @scanner.match?(code_end))
         if @scanner.match?(LINE_CONTINUATION)
-          code << @scanner.getch << "\n"
+          code ||= +""
+          code << @scanner.string.byteslice(start, @scanner.pos - start + 1) << "\n"
           expect_next_line
-        elsif (chunk = @scanner.scan((depth == 0) ? CODE_CHUNK_BY_CLOSING[outer_closing] : NESTED_CODE_CHUNK_BY_OPENING[opening]))
-          code << chunk
-        else
+          start = @scanner.pos
+        elsif !@scanner.skip((depth == 0) ? CODE_CHUNK_BY_CLOSING[outer_closing] : NESTED_CODE_CHUNK_BY_OPENING[opening])
           character = @scanner.getch
           if depth > 0
             depth += (character == opening) ? 1 : -1
@@ -634,17 +636,18 @@ module SuperSlim
             opening = character
             closing = DELIMITERS[opening]
           end
-          code << character
         end
       end
       syntax_error!("Expected closing delimiter #{closing}") if depth != 0
       record_ruby(:code, first, source_offset) if @outline
-      code
+      last = @scanner.string.byteslice(start, @scanner.pos - start)
+      code ? (code << last) : last
     end
 
     def parse_quoted_attribute(quote)
       first = source_offset if @outline
-      value = +""
+      start = @scanner.pos
+      value = nil
       depth = 0
       breaks = 0
       quote_byte = quote.ord
@@ -653,19 +656,21 @@ module SuperSlim
         if @scanner.eos? || @scanner.match?(BACKSLASH_AT_END)
           # Unlike a stripped continuation line, a line read whole keeps its trailing whitespace in the value.
           @outline[@lineno].text = true if @outline && @scanner.eos? && @scanner.string.equal?(@line)
-          value << (@scanner.eos? ? "\n" : " ")
+          value ||= +""
+          value << @scanner.string.byteslice(start, @scanner.pos - start) << (@scanner.eos? ? "\n" : " ")
           breaks += 1
           expect_next_line
-        elsif (chunk = @scanner.scan(QUOTED_CHUNK_BY_QUOTE[quote]))
-          value << chunk
-        else
+          start = @scanner.pos
+        elsif !@scanner.skip(QUOTED_CHUNK_BY_QUOTE[quote])
           byte = @scanner.peek_byte
           depth += 1 if byte == OPENING_BRACE
           depth -= 1 if byte == CLOSING_BRACE
-          value << @scanner.getch
+          @scanner.pos += 1
         end
       end
 
+      last = @scanner.string.byteslice(start, @scanner.pos - start)
+      value = value ? (value << last) : last
       # A break inside an interpolation is already a line of the compiled code, which keeps it: only the others get
       # a newline node.
       (breaks - Compiler.interpolation_newlines(value)).times { @stacks.last << NEWLINE } if breaks > 0
