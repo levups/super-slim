@@ -147,6 +147,10 @@ Layout/SingleLineBlockChain:
   Exclude:
     - "**/*.slim"
 
+Layout/SpaceInsideArrayLiteralBrackets:
+  Exclude:
+    - "**/*.slim"
+
 Layout/TrailingEmptyLines:
   Exclude:
     - "**/*.slim"
@@ -156,6 +160,10 @@ Layout/TrailingWhitespace:
     - "**/*.slim"
 
 Lint/EmptyFile:
+  Exclude:
+    - "**/*.slim"
+
+Lint/Loop:
   Exclude:
     - "**/*.slim"
 
@@ -227,6 +235,10 @@ Style/IfUnlessModifierOfIfUnless:
   Exclude:
     - "**/*.slim"
 
+Style/MultilineIfModifier:
+  Exclude:
+    - "**/*.slim"
+
 Style/MultilineTernaryOperator:
   Exclude:
     - "**/*.slim"
@@ -239,7 +251,15 @@ Style/Next:
   Exclude:
     - "**/*.slim"
 
+Style/OneLineConditional:
+  Exclude:
+    - "**/*.slim"
+
 Style/ParallelAssignment:
+  Exclude:
+    - "**/*.slim"
+
+Style/RedundantLineContinuation:
   Exclude:
     - "**/*.slim"
 
@@ -275,6 +295,10 @@ Style/SwapValues:
   Exclude:
     - "**/*.slim"
 
+Style/SymbolArray:
+  Exclude:
+    - "**/*.slim"
+
 Style/TrailingCommaInArguments:
   Exclude:
     - "**/*.slim"
@@ -292,5 +316,9 @@ Style/WhileUntilDo:
     - "**/*.slim"
 
 Style/WhileUntilModifier:
+  Exclude:
+    - "**/*.slim"
+
+Style/WordArray:
   Exclude:
     - "**/*.slim"

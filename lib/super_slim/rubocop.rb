@@ -78,12 +78,17 @@ module SuperSlim
           fragment = Fragment.new(@source.byteslice(byte_offset(first)...byte_offset(last)), first)
           case kind
           when :text then interpolations(fragment)
-          when :code then without_block_syntax(fragment)
+          when :code then quote_after_equals?(fragment) ? [] : without_block_syntax(fragment)
           when :embedded_ruby then (inline && !first_line_independent?(fragment.code)) ? [] : [fragment]
           end
         end
       rescue SyntaxError
         []
+      end
+
+      # `h1 ="Posts"` corrected to `h1 ='Posts'` would start with `='`, Slim's marker for a trailing space.
+      def quote_after_equals?(fragment)
+        fragment.code.match?(/\A["%?]/) && @source.getbyte(byte_offset(fragment.offset) - 1) == "=".ord
       end
 
       # RuboCop reads the code after `ruby:` as if it started at column 0: it would align the end of a heredoc or
