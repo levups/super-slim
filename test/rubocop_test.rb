@@ -63,6 +63,18 @@ class RuboCopTest < Minitest::Test
     assert_equal "ruby: a = foo(1)\n  b = [1, 2]\np é\nruby: c = foo(1)\nli: ruby: d = [1, 2]\n", autocorrected(template)
   end
 
+  def test_autocorrection_leaves_alone_ruby_that_continues_below_the_line_of_its_engine
+    ["ruby: sql = <<~SQL\n  SELECT 1\n  SQL\n", "ruby: begin\n    foo( 1 )\n  rescue KeyError\n    bar\n  end\n",
+      "ruby: a = foo\n    .map do\n      bar( 1 )\n    end\n"].each do |block|
+      assert_equal "#{block}p = foo(1)\n", autocorrected("#{block}p = foo( 1 )\n")
+    end
+  end
+
+  def test_autocorrection_keeps_comments_inside_their_ruby_block
+    template = "ruby:\n  a = 1\n  # note\nruby: # note\n  b = 2\n  # note\np = a + b\n"
+    assert_equal template, autocorrected(template)
+  end
+
   def test_autocorrection_of_a_ruby_block_below_a_multiline_attribute
     template = "ruby x=\":\n🎬\"\n  a = [1,2]\np = foo( 1 )\n"
     assert_equal "ruby x=\":\n🎬\"\n  a = [1, 2]\np = foo(1)\n", autocorrected(template)
