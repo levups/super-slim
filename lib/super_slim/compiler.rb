@@ -303,8 +303,15 @@ module SuperSlim
       when BooleanAttribute then emit_boolean_attribute(attribute.name)
       when CodeAttribute then compile_code_attribute(attribute)
       when StaticAttribute then @static << " " << attribute.name << '="' << attribute.value << '"'
-      else emit_attribute(attribute.name, attribute_parts(attribute))
+      when QuotedAttribute then compile_quoted_attribute(attribute)
       end
+    end
+
+    def compile_quoted_attribute(attribute)
+      return emit_attribute(attribute.name, attribute_parts(attribute)) if attribute.text.include?('#{')
+
+      value = attribute.escape ? ERB::Escape.html_escape(attribute.text) : attribute.text
+      @static << " " << attribute.name << '="' << value << '"'
     end
 
     def compile_code_attribute(attribute)
