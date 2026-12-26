@@ -21,6 +21,12 @@ class RuntimeTest < Minitest::Test
     assert_raises(SuperSlim::InvalidAttributeNameError) { render("a*attributes", attributes: {"" => "x"}) }
   end
 
+  def test_nested_tags_keep_their_content_and_output_spacing
+    source = "section\n  div: span =<> title\n  br/\n  p\n    b Done"
+    expected = "<section><div> <span>A&amp;B</span> </div><br><p><b>Done</b></p></section>"
+    assert_equal expected, render(source, title: "A&B")
+  end
+
   def test_a_dynamic_tag_name_cannot_carry_attributes_or_markup
     ["img src=x onerror=alert(1)", "img/src=x/onerror=alert(1)", "<script>", "a\thref=x", "1a"].each do |tag|
       assert_raises(SuperSlim::InvalidTagNameError) { render("*attributes Hello", attributes: {tag:}) }
