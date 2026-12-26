@@ -63,10 +63,14 @@ module SuperSlim
       def fragments
         parser = Parser.new(file: @processed_source.path, outline: true, tailwind_classes: tailwind_classes?)
         parser.call(@source)
+        @byte = @character = 0
         parser.ruby_ranges.flat_map do |kind, first, last|
           # From the start of its first line, so that the indentation of a `ruby:` block is the same on every line.
-          # byterindex must start at a character boundary, even for an incomplete template.
-          first = character_offset((@source.byterindex("\n", byte_offset(first - 1)) || -1) + 1) if kind == :embedded_ruby
+          if kind == :embedded_ruby
+            # byterindex must start at a character boundary, even for an incomplete template.
+            line_start = (@source.byterindex("\n", byte_offset(first - 1)) || -1) + 1
+            first -= @source.byteslice(line_start...byte_offset(first)).size
+          end
           fragment = Fragment.new(@source.byteslice(byte_offset(first)...byte_offset(last)), first)
           case kind
           when :text then interpolations(fragment)
@@ -78,24 +82,21 @@ module SuperSlim
         []
       end
 
-      # The ranges count characters, and slicing by characters counts them again from the start of the template
-      # at each slice: on a template that isn't ASCII, each character's byte offset is worked out once.
+      # Ranges can overlap (an embedded block and a multiline attribute), so the cursor also moves back.
       def byte_offset(character_offset)
-        byte_offsets ? byte_offsets[character_offset] : character_offset
-      end
+        return character_offset if @source.ascii_only?
 
-      def character_offset(byte_offset)
-        byte_offsets ? byte_offsets.bsearch_index { _1 >= byte_offset } : byte_offset
-      end
-
-      def byte_offsets
-        return if @source.ascii_only?
-
-        @byte_offsets ||= begin
-          offsets = [0]
-          @source.each_char { |character| offsets << offsets.last + character.bytesize }
-          offsets
+        while @character > character_offset
+          @byte -= 1
+          @character -= 1 unless (@source.getbyte(@byte) & 0xc0) == 0x80
         end
+        return @byte if @character == character_offset
+
+        count = character_offset - @character
+        # At most 4 bytes per character: a slice up to the end of the template would be scanned whole at each call.
+        @byte += @source.byteslice(@byte, count * 4)[0, count].bytesize
+        @character = character_offset
+        @byte
       end
 
       # A broken configuration is `super-slim lint`'s to report: here it would stop RuboCop on every template.
@@ -107,6 +108,8 @@ module SuperSlim
       end
 
       def interpolations(text)
+        return [] unless text.code.include?('#{')
+
         closing_by_opening = Compiler.closing_braces(text.code)
         scanner = StringScanner.new(text.code)
         fragments = []
