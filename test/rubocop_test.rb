@@ -75,6 +75,26 @@ class RuboCopTest < Minitest::Test
     assert_equal template, autocorrected(template)
   end
 
+  def test_autocorrection_splits_no_line_of_ruby
+    template = "ruby:\n  def a # note\n    <<~sql\n      SELECT 1\n    sql\n  end\n  [ 1,\n    2\n  ]\n- a($!)\np \#{begin a end until b}\n"
+    assert_equal "#{template}- b if d && c\n", autocorrected("#{template}- b if c if d\n")
+  end
+
+  def test_autocorrection_writes_no_quote_right_after_an_equals_sign
+    template = "p é\nh1 =\"a\"\nh1 ==\"a\"\nh1 =%q(a)\nh1 =>\"a\"\n"
+    assert_equal "#{template}h1 = 'a'\n", autocorrected("#{template}h1 = \"a\"\n")
+  end
+
+  def test_autocorrection_keeps_code_continued_on_the_next_line
+    template = "= a b: [:c, :d,\n  :e]\n= a 1,\n  2 if b\ndiv data={ \\\n  a: 1 \\\n}\n"
+    assert_equal "#{template}p = foo(1)\n", autocorrected("#{template}p = foo( 1 )\n")
+  end
+
+  # link_to("a", b) + " c" is HTML-safe, "#{link_to("a", b)} c" is not: Rails would escape the link.
+  def test_autocorrection_keeps_concatenated_html_safe
+    assert_equal "= a(1) + ' c'\n", autocorrected("= a( 1 ) + ' c'\n")
+  end
+
   def test_autocorrection_of_a_ruby_block_below_a_multiline_attribute
     template = "ruby x=\":\n🎬\"\n  a = [1,2]\np = foo( 1 )\n"
     assert_equal "ruby x=\":\n🎬\"\n  a = [1, 2]\np = foo(1)\n", autocorrected(template)

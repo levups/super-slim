@@ -19,6 +19,10 @@ Layout/BlockAlignment:
   Exclude:
     - "**/*.slim"
 
+Layout/BlockEndNewline:
+  Exclude:
+    - "**/*.slim"
+
 Layout/ClosingParenthesisIndentation:
   Exclude:
     - "**/*.slim"
@@ -59,6 +63,10 @@ Layout/FirstMethodArgumentLineBreak:
   Exclude:
     - "**/*.slim"
 
+Layout/FirstMethodParameterLineBreak:
+  Exclude:
+    - "**/*.slim"
+
 Layout/FirstParameterIndentation:
   Exclude:
     - "**/*.slim"
@@ -91,11 +99,23 @@ Layout/MultilineArrayBraceLayout:
   Exclude:
     - "**/*.slim"
 
+Layout/MultilineArrayLineBreaks:
+  Exclude:
+    - "**/*.slim"
+
 Layout/MultilineAssignmentLayout:
   Exclude:
     - "**/*.slim"
 
 Layout/MultilineHashBraceLayout:
+  Exclude:
+    - "**/*.slim"
+
+Layout/MultilineHashKeyLineBreaks:
+  Exclude:
+    - "**/*.slim"
+
+Layout/MultilineMethodArgumentLineBreaks:
   Exclude:
     - "**/*.slim"
 
@@ -111,11 +131,23 @@ Layout/MultilineMethodDefinitionBraceLayout:
   Exclude:
     - "**/*.slim"
 
+Layout/MultilineMethodParameterLineBreaks:
+  Exclude:
+    - "**/*.slim"
+
 Layout/MultilineOperationIndentation:
   Exclude:
     - "**/*.slim"
 
 Layout/ParameterAlignment:
+  Exclude:
+    - "**/*.slim"
+
+Layout/SingleLineBlockChain:
+  Exclude:
+    - "**/*.slim"
+
+Layout/SpaceInsideArrayLiteralBrackets:
   Exclude:
     - "**/*.slim"
 
@@ -128,6 +160,14 @@ Layout/TrailingWhitespace:
     - "**/*.slim"
 
 Lint/EmptyFile:
+  Exclude:
+    - "**/*.slim"
+
+Lint/Loop:
+  Exclude:
+    - "**/*.slim"
+
+Lint/MisplacedMagicComment:
   Exclude:
     - "**/*.slim"
 
@@ -155,6 +195,30 @@ Naming/FileName:
   Exclude:
     - "**/*.slim"
 
+Naming/HeredocDelimiterCase:
+  Exclude:
+    - "**/*.slim"
+
+Style/AccessModifierDeclarations:
+  Exclude:
+    - "**/*.slim"
+
+Style/AmbiguousEndlessMethodDefinition:
+  Exclude:
+    - "**/*.slim"
+
+Style/CommentedKeyword:
+  Exclude:
+    - "**/*.slim"
+
+Style/DataInheritance:
+  Exclude:
+    - "**/*.slim"
+
+Style/EmptyClassDefinition:
+  Exclude:
+    - "**/*.slim"
+
 Style/FrozenStringLiteralComment:
   Exclude:
     - "**/*.slim"
@@ -164,6 +228,14 @@ Style/IdenticalConditionalBranches:
     - "**/*.slim"
 
 Style/IfUnlessModifier:
+  Exclude:
+    - "**/*.slim"
+
+Style/IfUnlessModifierOfIfUnless:
+  Exclude:
+    - "**/*.slim"
+
+Style/MultilineIfModifier:
   Exclude:
     - "**/*.slim"
 
@@ -179,7 +251,15 @@ Style/Next:
   Exclude:
     - "**/*.slim"
 
+Style/OneLineConditional:
+  Exclude:
+    - "**/*.slim"
+
 Style/ParallelAssignment:
+  Exclude:
+    - "**/*.slim"
+
+Style/RedundantLineContinuation:
   Exclude:
     - "**/*.slim"
 
@@ -192,6 +272,34 @@ Style/RescueModifier:
     - "**/*.slim"
 
 Style/Semicolon:
+  Exclude:
+    - "**/*.slim"
+
+Style/SingleLineDoEndBlock:
+  Exclude:
+    - "**/*.slim"
+
+Style/SingleLineMethods:
+  Exclude:
+    - "**/*.slim"
+
+Style/SpecialGlobalVars:
+  Exclude:
+    - "**/*.slim"
+
+Style/StaticClass:
+  Exclude:
+    - "**/*.slim"
+
+Style/StringConcatenation:
+  Exclude:
+    - "**/*.slim"
+
+Style/SwapValues:
+  Exclude:
+    - "**/*.slim"
+
+Style/SymbolArray:
   Exclude:
     - "**/*.slim"
 
@@ -212,5 +320,9 @@ Style/WhileUntilDo:
     - "**/*.slim"
 
 Style/WhileUntilModifier:
+  Exclude:
+    - "**/*.slim"
+
+Style/WordArray:
   Exclude:
     - "**/*.slim"
