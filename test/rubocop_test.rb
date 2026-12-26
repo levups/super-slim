@@ -64,7 +64,7 @@ class RuboCopTest < Minitest::Test
   end
 
   def test_autocorrection_leaves_alone_ruby_that_continues_below_the_line_of_its_engine
-    ["ruby: sql = <<~SQL\n  SELECT 1\n  SQL\n", "ruby: begin\n    foo( 1 )\n  rescue KeyError\n    bar\n  end\n",
+    ["ruby: sql = <<~SQL\n  SELECT 1\n  SQL\n", "ruby: puts <<~SQL\n  SELECT 1\n  SQL\n", "ruby: begin\n    foo( 1 )\n  rescue KeyError\n    bar\n  end\n",
       "ruby: a = foo\n    .map do\n      bar( 1 )\n    end\n"].each do |block|
       assert_equal "#{block}p = foo(1)\n", autocorrected("#{block}p = foo( 1 )\n")
     end

@@ -79,7 +79,7 @@ module SuperSlim
           case kind
           when :text then interpolations(fragment)
           when :code then without_block_syntax(fragment)
-          when :embedded_ruby then (inline && !first_line_complete?(fragment.code)) ? [] : [fragment]
+          when :embedded_ruby then (inline && !first_line_independent?(fragment.code)) ? [] : [fragment]
           end
         end
       rescue SyntaxError
@@ -88,8 +88,9 @@ module SuperSlim
 
       # RuboCop reads the code after `ruby:` as if it started at column 0: it would align the end of a heredoc or
       # the `rescue` of a `begin` opened there with that column, out of the block.
-      def first_line_complete?(code)
-        code.split("\n", 2).all? { processed_source_of(_1).valid_syntax? }
+      def first_line_independent?(code)
+        # With its line break: without it, the parser gem reads `puts <<~SQL` as `puts << ~SQL`.
+        code.split(/(?<=\n)/, 2).all? { processed_source_of(_1).valid_syntax? }
       end
 
       # A `ruby:` block starts at the beginning of its first line, so the cursor also moves back.
