@@ -27,6 +27,14 @@ class RuntimeTest < Minitest::Test
     end
   end
 
+  def test_literal_attributes_escape_once_with_or_without_a_splat
+    attributes = 'title="A&B" alt==\'a&b\' lang=""'
+    expected = '<p title="A&amp;B" alt="a&b" lang=""></p>'
+    assert_equal expected, render("p #{attributes}")
+    assert_equal expected, render("p #{attributes} *options", options: {})
+    assert_equal '<p title="A&amp;B"></p>', render(%(p title="A&\#{suffix}"), suffix: "B")
+  end
+
   def test_valid_dynamic_tag_names_still_render
     assert_equal "<my-card>Hello</my-card>", render("*attributes Hello", attributes: {tag: "my-card"})
     assert_equal %(<svg:rect aria-label="Close"></svg:rect>), render("*attributes", attributes: {:tag => "svg:rect", "aria-label" => "Close"})
