@@ -86,15 +86,13 @@ module SuperSlim
         []
       end
 
-      # Resume at the last boundary. An embedded block can overlap a
-      # multiline attribute, so step back locally across continuation bytes.
+      # Ranges can overlap (an embedded block and a multiline attribute), so the cursor also moves back.
       def byte_offset(character_offset)
         return character_offset if @source.ascii_only?
 
         while @character > character_offset
           @byte -= 1
-          @byte -= 1 while (@source.getbyte(@byte) & 0xc0) == 0x80
-          @character -= 1
+          @character -= 1 unless (@source.getbyte(@byte) & 0xc0) == 0x80
         end
         while @character < character_offset
           @byte += WIDTH_BY_BYTE[@source.getbyte(@byte)]
