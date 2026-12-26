@@ -92,9 +92,6 @@ module SuperSlim
       def line_of(node)
         line_by_node[node]
       end
-
-      def each_node(&) = visits.each(&)
-      def each_tag(&) = tag_visits.each(&)
     end
 
     CONFIG_FILE = ".super-slim.yml"

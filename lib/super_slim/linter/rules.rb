@@ -50,10 +50,8 @@ module SuperSlim
           Offense.new(document.path, lineno, self.class.rule_name, message)
         end
 
-        def each_tag(document, name = nil)
-          document.each_tag do |tag, ancestors|
-            yield tag, ancestors if name.nil? || tag.name == name
-          end
+        def tag_visits(document, name)
+          document.tag_visits.select { |tag,| tag.name == name }
         end
 
         def attribute_names(tag)
@@ -70,7 +68,7 @@ module SuperSlim
         end
 
         def missing_attribute(document, tag_name, attribute_name, message)
-          enum_for(:each_tag, document, tag_name).filter_map do |tag,|
+          tag_visits(document, tag_name).filter_map do |tag,|
             offense(document, document.line_of(tag), message) unless splat?(tag) || attribute_names(tag).include?(attribute_name)
           end
         end
@@ -102,7 +100,7 @@ module SuperSlim
         # Each piece of Ruby in the template, with the line it starts on: `-` and `=` lines, attribute values, splats,
         # `ruby:` blocks, and the interpolations of text, inline HTML and quoted attributes.
         def each_ruby(document)
-          document.each_node do |node, ancestors|
+          document.visits.each do |node, ancestors|
             case node
             when AST::Control, AST::Output then yield node.code, document.line_of(node)
             when AST::Tag then each_attribute_ruby(node.attributes) { |code| yield code, document.line_of(node) }
@@ -269,12 +267,13 @@ module SuperSlim
 
         # A disable comment is for the linter: naming LineLength for its long reason would also silence the next line.
         # It counts as one when it names real rules only, and its reason may go on in lines nested below it.
-        def offenses(document, _source)
+        def offenses(document, source)
           max = options[:max]
+          directives = source.include?("super-slim:disable")
           directive_depth = nil
           each_line(document).filter_map do |line, lineno|
             info = document.outline[lineno]
-            if info&.kind == :structure
+            if directives && info&.kind == :structure
               directive_depth = nil if directive_depth && info.depth <= directive_depth
               directive_depth = info.depth if directive_depth.nil? && directive?(line)
               next if directive_depth == info.depth
@@ -299,7 +298,7 @@ module SuperSlim
         ALLOWED = /\A\s*#\s*(rubocop:|Template Dependency:)/
 
         def offenses(document, _source)
-          document.enum_for(:each_node).filter_map do |node,|
+          document.visits.filter_map do |node,|
             next unless node.is_a?(AST::Control) && node.code.match?(/\A\s*#/) && !node.code.match?(ALLOWED)
 
             offense(document, document.line_of(node), "Write comments with `/`, not `- #`: they cost nothing at render time")
@@ -309,7 +308,7 @@ module SuperSlim
 
       class EmptyControlStatement < Rule
         def offenses(document, _source)
-          document.enum_for(:each_node).filter_map do |node,|
+          document.visits.filter_map do |node,|
             offense(document, document.line_of(node), "Remove this empty `-`") if node.is_a?(AST::Control) && node.code.strip.empty?
           end
         end
@@ -342,7 +341,7 @@ module SuperSlim
         def offenses(document, _source)
           return [] if document.xml?
 
-          document.enum_for(:each_node).filter_map do |node, ancestors|
+          document.visits.filter_map do |node, ancestors|
             next unless node.is_a?(AST::Tag) && node.name.match?(/[A-Z]/)
             next if ancestors.inside_svg
 
@@ -437,7 +436,7 @@ module SuperSlim
       class DuplicateId < Rule
         def offenses(document, _source)
           branch_by_id = {}
-          enum_for(:each_tag, document).flat_map do |tag, ancestors|
+          document.tag_visits.flat_map do |tag, ancestors|
             branch = ancestors.control
             literal_attributes(tag, "id").filter_map do |attribute|
               id = literal_value(attribute)
@@ -469,7 +468,7 @@ module SuperSlim
         PLACEHOLDER = /\A\s*(?:#|javascript:.*)\z/im
 
         def offenses(document, _source)
-          placeholders = enum_for(:each_tag, document, "a").flat_map do |tag,|
+          placeholders = tag_visits(document, "a").flat_map do |tag,|
             literal_attributes(tag, "href").filter_map do |attribute|
               next unless (href = literal_value(attribute)).match?(PLACEHOLDER)
 
@@ -491,7 +490,7 @@ module SuperSlim
 
       class NestedLinks < Rule
         def offenses(document, _source)
-          enum_for(:each_tag, document, "a").filter_map do |tag, ancestors|
+          tag_visits(document, "a").filter_map do |tag, ancestors|
             next unless ancestors.inside_link
 
             offense(document, document.line_of(tag), "Links cannot contain links")
@@ -504,7 +503,7 @@ module SuperSlim
         MERGED = %w[class].freeze
 
         def offenses(document, _source)
-          enum_for(:each_tag, document).flat_map do |tag,|
+          document.tag_visits.flat_map do |tag,|
             next [] if tag.attributes.size < 2
             # With a splat, or a `data` or `aria` hash, attributes merge when the page renders, without an error.
             next [] if tag.attributes.any? { _1.is_a?(AST::Splat) || (_1.is_a?(AST::CodeAttribute) && Compiler::HYPHENATED_ATTRIBUTES.include?(_1.name)) }
@@ -522,7 +521,7 @@ module SuperSlim
       # After Herb's html-no-nested-forms. A `button_to` renders a form of its own.
       class NestedForms < Rule
         def offenses(document, _source)
-          document.enum_for(:each_node).filter_map do |node, ancestors|
+          document.visits.filter_map do |node, ancestors|
             next unless ancestors.inside_form
 
             if node.is_a?(AST::Tag) && node.name == "form"
@@ -541,7 +540,7 @@ module SuperSlim
           # XHTML closes a `p` only where it is written.
           return [] if document.xml?
 
-          enum_for(:each_tag, document).filter_map do |tag, ancestors|
+          document.tag_visits.filter_map do |tag, ancestors|
             next unless ancestors.inside_paragraph && PARAGRAPH_CLOSERS.include?(tag.name)
 
             offense(document, document.line_of(tag),
@@ -553,7 +552,7 @@ module SuperSlim
       # After Herb's html-details-has-summary.
       class DetailsSummary < Rule
         def offenses(document, _source)
-          enum_for(:each_tag, document, "details").filter_map do |tag,|
+          tag_visits(document, "details").filter_map do |tag,|
             children = (tag.content || []).reject { _1 == AST::NEWLINE || _1.is_a?(AST::Comment) }
             # Code may render the summary.
             next if children.any? { _1.is_a?(AST::Output) || _1.is_a?(AST::Control) || _1.is_a?(AST::InlineHtml) }
@@ -571,7 +570,7 @@ module SuperSlim
         INTEGER = /\A\s*[-+]?\d+\s*\z/
 
         def offenses(document, _source)
-          enum_for(:each_tag, document).filter_map do |tag,|
+          document.tag_visits.filter_map do |tag,|
             next unless literal_attributes(tag, "aria-hidden").any? { literal_value(_1).strip == "true" } && focusable?(tag)
 
             offense(document, document.line_of(tag),
@@ -606,7 +605,7 @@ module SuperSlim
           # An SVG file or an XML feed is no page that screen readers walk through.
           return [] if document.xml? || document.path.to_s.end_with?(".svg.slim")
 
-          enum_for(:each_tag, document, "svg").filter_map do |tag, ancestors|
+          tag_visits(document, "svg").filter_map do |tag, ancestors|
             next if ancestors.inside_svg || splat?(tag) || named_or_hidden?(tag)
 
             offense(document, document.line_of(tag), 'Name the `svg` with `aria-label` or a `title` inside it, or hide a decorative one with `aria-hidden="true"`')
@@ -632,7 +631,7 @@ module SuperSlim
         NAMED_OR_FILLED = %w[id aria-hidden aria-label aria-labelledby title].freeze
 
         def offenses(document, _source)
-          enum_for(:each_tag, document).filter_map do |tag,|
+          document.tag_visits.filter_map do |tag,|
             next unless tag.name.match?(HEADING)
             next unless (tag.content || []).all? { _1 == AST::NEWLINE || _1.is_a?(AST::Comment) }
 
@@ -649,7 +648,7 @@ module SuperSlim
         OFF_CODE = /\A\s*\(?\s*(?:false|nil)\s*\)?\s*\z/
 
         def offenses(document, _source)
-          enum_for(:each_tag, document).filter_map do |tag, ancestors|
+          document.tag_visits.filter_map do |tag, ancestors|
             autofocus = tag.attributes.find { _1.respond_to?(:name) && _1.name == "autofocus" } or next
             next if autofocus.is_a?(AST::CodeAttribute) && OFF_CODE.match?(autofocus.code)
             # HTML asks for autofocus in a dialog, where focus must land somewhere.
@@ -669,7 +668,7 @@ module SuperSlim
         LINK_TO_TEXT = /\A\s*link_to[ (]\s*(["'])([^"'#\\]+)\1/
 
         def offenses(document, _source)
-          document.enum_for(:each_node).filter_map do |node,|
+          document.visits.filter_map do |node,|
             text = link_text(node) or next
             next unless GENERIC_TEXTS.include?(text.downcase.gsub(/[[:punct:]]+/, " ").squeeze(" ").strip)
 
@@ -694,7 +693,7 @@ module SuperSlim
 
       class PositiveTabindex < Rule
         def offenses(document, _source)
-          enum_for(:each_tag, document).flat_map do |tag,|
+          document.tag_visits.flat_map do |tag,|
             literal_attributes(tag, "tabindex").filter_map do |attribute|
               next unless literal_value(attribute).to_i.positive?
 
@@ -710,7 +709,7 @@ module SuperSlim
           reversed selected].freeze
 
         def offenses(document, _source)
-          enum_for(:each_tag, document).flat_map do |tag,|
+          document.tag_visits.flat_map do |tag,|
             tag.attributes.filter_map do |attribute|
               next unless attribute.respond_to?(:name) && BOOLEAN_ATTRIBUTES.include?(attribute.name)
               next unless ["", attribute.name].include?(literal_value(attribute))
@@ -726,7 +725,7 @@ module SuperSlim
         BOOLEAN_CODES = %w[true false].freeze
 
         def offenses(document, _source)
-          enum_for(:each_tag, document).flat_map do |tag,|
+          document.tag_visits.flat_map do |tag,|
             tag.attributes.filter_map do |attribute|
               next unless attribute.is_a?(AST::CodeAttribute) && attribute.name.start_with?("aria-")
               next unless BOOLEAN_CODES.include?(value = attribute.code.strip)
@@ -747,7 +746,7 @@ module SuperSlim
           toolbar tooltip tree treegrid treeitem].freeze
 
         def offenses(document, _source)
-          enum_for(:each_tag, document).flat_map do |tag,|
+          document.tag_visits.flat_map do |tag,|
             literal_attributes(tag, "role").flat_map do |attribute|
               literal_value(attribute).split.filter_map do |role|
                 next if ROLES.include?(role) || role.start_with?("doc-", "graphics-")
@@ -768,7 +767,7 @@ module SuperSlim
           setsize sort valuemax valuemin valuenow valuetext].map { "aria-#{_1}" }.freeze
 
         def offenses(document, _source)
-          enum_for(:each_tag, document).flat_map do |tag,|
+          document.tag_visits.flat_map do |tag,|
             attribute_names(tag).filter_map do |name|
               next unless name.start_with?("aria-") && !ATTRIBUTES.include?(name)
 
@@ -793,7 +792,7 @@ module SuperSlim
         def offenses(document, _source)
           return [] if @replacement_by_class.empty? && @prefixed_replacements.empty?
 
-          enum_for(:each_tag, document).flat_map do |tag,|
+          document.tag_visits.flat_map do |tag,|
             literal_attributes(tag, "class").flat_map { literal_value(_1).split }.filter_map do |css_class|
               next unless (replacement = replacement_of(css_class))
 
@@ -823,7 +822,7 @@ module SuperSlim
         def offenses(document, _source)
           return [] if @replacement_by_attribute.empty?
 
-          enum_for(:each_tag, document).flat_map do |tag,|
+          document.tag_visits.flat_map do |tag,|
             attribute_names(tag).filter_map do |name|
               next unless (replacement = @replacement_by_attribute[name])
 
@@ -837,7 +836,7 @@ module SuperSlim
         DEFAULTS = {enabled: false}.freeze
 
         def offenses(document, _source)
-          enum_for(:each_tag, document).filter_map do |tag,|
+          document.tag_visits.filter_map do |tag,|
             offense(document, document.line_of(tag), "Move inline styles to a stylesheet") if literal_attributes(tag, "style").any?
           end
         end
@@ -848,7 +847,7 @@ module SuperSlim
         HANDLER = /\Aon[a-z]+\z/i
 
         def offenses(document, _source)
-          enum_for(:each_tag, document).flat_map do |tag,|
+          document.tag_visits.flat_map do |tag,|
             attribute_names(tag).grep(HANDLER).map do |name|
               offense(document, document.line_of(tag), "Move the `#{name}` handler to JavaScript: a strict Content Security Policy blocks it")
             end
@@ -862,7 +861,7 @@ module SuperSlim
         MESSAGE = "skips HTML escaping: output with `=`, or render HTML from a translation key ending in `_html`"
 
         def offenses(document, _source)
-          document.enum_for(:each_node).flat_map do |node, ancestors|
+          document.visits.flat_map do |node, ancestors|
             reasons_of(node, ancestors).map { offense(document, line_near(document, node, ancestors), "#{_1} #{MESSAGE}") }
           end
         end
@@ -922,7 +921,7 @@ module SuperSlim
         SAFE_CODE = /(?:\.to_json|\.to_i|\.to_f)\s*\z|\A\s*(?:\d+|true|false|nil|(["'])[^"'#\\]*\1)\s*\z/
 
         def offenses(document, _source)
-          enum_for(:each_tag, document).flat_map do |tag,|
+          document.tag_visits.flat_map do |tag,|
             tag.attributes.filter_map do |attribute|
               next unless attribute.respond_to?(:name) && javascript?(attribute) && unsafe?(attribute)
 
@@ -960,7 +959,7 @@ module SuperSlim
         NUMBER_CODE = /\.to_[if]\s*\z|\A\s*\d+\s*\z/
 
         def offenses(document, _source)
-          document.enum_for(:each_node).flat_map do |node,|
+          document.visits.flat_map do |node,|
             next [] unless script?(node)
 
             each_script_text(node, document.line_of(node)).flat_map do |text, lineno|
@@ -1012,7 +1011,7 @@ module SuperSlim
         SCRIPT_HELPER = /\A\s*(javascript_tag|javascript_include_tag)\b/
 
         def offenses(document, _source)
-          document.enum_for(:each_node).filter_map do |node,|
+          document.visits.filter_map do |node,|
             message = message_for(node) or next
             offense(document, document.line_of(node), "A Content Security Policy with nonces blocks this #{message}")
           end
@@ -1053,7 +1052,7 @@ module SuperSlim
 
         def offenses(document, _source)
           forbidden_engines = options[:forbidden_engines]
-          document.enum_for(:each_node).filter_map do |node,|
+          document.visits.filter_map do |node,|
             next unless node.is_a?(AST::Embedded) && forbidden_engines.include?(node.engine)
 
             offense(document, document.line_of(node), "The `#{node.engine}:` engine is forbidden here: move this code to a file of its own")
@@ -1067,7 +1066,7 @@ module SuperSlim
         EXCERPT_LENGTH = 40
 
         def offenses(document, _source)
-          document.enum_for(:each_node).filter_map do |node, ancestors|
+          document.visits.filter_map do |node, ancestors|
             next unless node.is_a?(AST::TextBlock) && !ancestors.inside_comment
 
             texts = node.children.grep(AST::Text).map(&:text)
@@ -1314,7 +1313,7 @@ module SuperSlim
       # After Herb's turbo-permanent-require-id: Turbo matches a permanent element across pages by its id.
       class TurboPermanentId < Rule
         def offenses(document, _source)
-          enum_for(:each_tag, document).filter_map do |tag,|
+          document.tag_visits.filter_map do |tag,|
             next unless permanent?(tag) && !attribute_names(tag).include?("id") && !splat?(tag)
 
             offense(document, document.line_of(tag), "Give this `data-turbo-permanent` element an `id`: Turbo keeps it across pages by its `id`, and replaces it without one")
@@ -1356,7 +1355,7 @@ module SuperSlim
         private
 
         def attribute_offenses(document)
-          enum_for(:each_tag, document).flat_map do |tag,|
+          document.tag_visits.flat_map do |tag,|
             names = attribute_names(tag).select { ADVICE_BY_ATTRIBUTE.key?(_1) }
             names += tag.attributes.grep(AST::CodeAttribute).select { _1.name == "data" }.flat_map { data_attributes(Prism.parse(_1.code).value) }
             names.uniq!
@@ -1438,7 +1437,7 @@ module SuperSlim
         LOOP = /\A(?:while|until|for)\b/
 
         def offenses(document, _source)
-          document.enum_for(:each_node).filter_map do |node, ancestors|
+          document.visits.filter_map do |node, ancestors|
             next unless node.is_a?(AST::Output) || node.is_a?(AST::Control)
             next unless (reason = reason_of(document, node, ancestors))
 
@@ -1487,7 +1486,7 @@ module SuperSlim
         TEXT_MARKERS = /\A\s*(?:(')|\|)([<>]*)/
 
         def offenses(document, _source)
-          document.enum_for(:each_node).filter_map do |node, ancestors|
+          document.visits.filter_map do |node, ancestors|
             next unless node.is_a?(AST::TextBlock)
             next unless (lineno = document.line_of(node) || document.line_of(ancestors.last))
 
@@ -1526,7 +1525,7 @@ module SuperSlim
         OUTPUT_MARKERS = /\A\s*==?([<>']*)/
 
         def offenses(document, _source)
-          document.enum_for(:each_node).filter_map do |node, ancestors|
+          document.visits.filter_map do |node, ancestors|
             next unless node.is_a?(AST::Output) && AST.empty?(node.children) && node.code =~ PLAIN_STRING
 
             text = $2
