@@ -2,6 +2,15 @@
 
 ## [Unreleased]
 
+## [3.14.2] — 2026-12-26
+
+`rubocop --autocorrect-all` no longer breaks templates: it broke 32 of 6,097 public ones, now none.
+
+**Fixed**
+- 28 more RuboCop cops are off in `.slim` files, because their corrections could split a line, move code out of its `ruby:` block or drop what continues a line. 14 of them are on by default in RuboCop, such as `Style/CommentedKeyword`, `Style/SymbolArray`, `Style/WordArray` and `Layout/SpaceInsideArrayLiteralBrackets`. They no longer report anything in templates, and still run on Ruby files.
+- `= link_to("a", b) + " c"` is no longer corrected to an interpolated string, whose link Rails escaped: visitors saw its tags as text.
+- `h1 ="a"` is no longer corrected to `h1 ='a'`, which Slim reads differently. RuboCop skips a string glued to the `=`, and still checks `h1 = "a"`.
+
 ## [3.14.1] — 2026-12-26
 
 `rubocop --autocorrect-all` no longer breaks a `ruby:` block by moving part of its code out of it.
@@ -498,7 +507,8 @@ renders what Slim 5 renders with `format: :html, sort_attrs: false`, byte for by
 - Ruby 3.3 or later, every Ruby still maintained, Rails 8.0 or 8.1 for the railtie, and strscan 3.1.1 or later,
   newer than the one Ruby 3.3 ships.
 
-[Unreleased]: https://github.com/levups/super-slim/compare/v3.14.1...HEAD
+[Unreleased]: https://github.com/levups/super-slim/compare/v3.14.2...HEAD
+[3.14.2]: https://github.com/levups/super-slim/compare/v3.14.1...v3.14.2
 [3.14.1]: https://github.com/levups/super-slim/compare/v3.14.0...v3.14.1
 [3.14.0]: https://github.com/levups/super-slim/compare/v3.13.0...v3.14.0
 [3.13.0]: https://github.com/levups/super-slim/compare/v3.12.1...v3.13.0
