@@ -2,6 +2,22 @@
 
 ## [Unreleased]
 
+## [3.14.0] — 2026-12-26
+
+`super-slim lint` runs in 11 to 18% less time, and RuboCop checks Ruby written on the line of `ruby:`.
+
+**New**
+- `SUPER_SLIM_JOBS=4` caps `super-slim lint` and `super-slim format` at four processes, for a CI runner short on memory; `1` runs them in the current process. Without it, both still use up to one process per core.
+
+**Faster**
+- `super-slim lint`: the 6,097 templates of 30 open-source projects take 430 ms instead of 527 without JIT, and 593 ms instead of 670 with YJIT. This makes up for most of the time lint had gained in 3.10.0.
+- RuboCop on templates with accents, emoji or other characters past ASCII: extracting their Ruby takes about 40% less time.
+- Compiling a template allocates 12% fewer objects, for the same compile time.
+
+**Fixed**
+- RuboCop checks and corrects Ruby written on the same line as `ruby:`, such as `ruby: total = sum( 1 )`, which it skipped without a word. Templates that use this form may get new offenses.
+- When an attribute of an embedded engine, such as `ruby` or `javascript`, goes on over several lines, `rubocop --autocorrect-all` no longer rewrites its text as if it were Ruby, `super-slim format` no longer refuses some valid templates, and RuboCop no longer misses the offenses after it when it holds a character such as `é`. RuboCop skips a `ruby:` block whose code starts on the line where such an attribute ends.
+
 ## [3.13.0] — 2026-12-25
 
 Tags with attribute splats render in 15 to 35% less time, and empty dynamic tags close properly in Rails.
@@ -474,7 +490,8 @@ renders what Slim 5 renders with `format: :html, sort_attrs: false`, byte for by
 - Ruby 3.3 or later, every Ruby still maintained, Rails 8.0 or 8.1 for the railtie, and strscan 3.1.1 or later,
   newer than the one Ruby 3.3 ships.
 
-[Unreleased]: https://github.com/levups/super-slim/compare/v3.13.0...HEAD
+[Unreleased]: https://github.com/levups/super-slim/compare/v3.14.0...HEAD
+[3.14.0]: https://github.com/levups/super-slim/compare/v3.13.0...v3.14.0
 [3.13.0]: https://github.com/levups/super-slim/compare/v3.12.1...v3.13.0
 [3.12.1]: https://github.com/levups/super-slim/compare/v3.12.0...v3.12.1
 [3.12.0]: https://github.com/levups/super-slim/compare/v3.11.0...v3.12.0
