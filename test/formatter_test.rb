@@ -13,6 +13,10 @@ class FormatterTest < Minitest::Test
     assert_formats "div\n  |\n    one\n      two\n", "div\n    |\n      one\n        two\n"
   end
 
+  def test_shifts_text_blocks_indented_with_tabs
+    assert_formats "div\n  p\n    |\n        one\n            two\n", "div\n\tp\n\t\t|\n\t\t\tone\n\t\t\t\ttwo\n"
+  end
+
   def test_spaces_control_and_output_markers
     assert_formats "- x = 1\n= x\n=> x\np = x\np == x\n", "-x = 1\n=x\n=>x\np=x\np==x\n"
   end
