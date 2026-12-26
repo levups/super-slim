@@ -249,7 +249,7 @@ module SuperSlim
           spread_levels.pop while spread_levels.last && info.depth <= spread_levels.last[0]
           depth = info.depth + spread_levels.sum { |_depth, levels| levels }
           indent = depth * INDENT_WIDTH
-          indent_shift = indent_shift_by_lineno[lineno] = indent - indent_of(line)
+          indent_shift = indent_shift_by_lineno[lineno] = indent - indent_of(expand_tabs(line))
           next_info = outline[lineno + 1]
           if (code_lines = code_lines_by_lineno[lineno])
             formatted.concat(code_lines.map { (" " * indent) + _1 })
@@ -407,7 +407,7 @@ module SuperSlim
 
     def continuation(line, info, indent_shift)
       line = with_output_spacing(expand_tabs(line), info)
-      indent = [line[/\A */].size + indent_shift, 0].max
+      indent = [indent_of(line) + indent_shift, 0].max
       content = line.lstrip
       content = content.rstrip unless info.kind == :text || info.text
       (" " * indent) + content
@@ -417,7 +417,7 @@ module SuperSlim
       line = expand_tabs(line)
       return "" if line.strip.empty?
 
-      (" " * [line[/\A */].size + indent_shift, 0].max) + line.lstrip
+      (" " * [indent_of(line) + indent_shift, 0].max) + line.lstrip
     end
 
     def with_output_spacing(line, info)
@@ -428,7 +428,9 @@ module SuperSlim
     end
 
     def indent_of(line)
-      expand_tabs(line)[/\A */].size
+      indent = 0
+      indent += 1 while line.getbyte(indent) == Parser::SPACE_BYTE
+      indent
     end
 
     def expand_tabs(line)
