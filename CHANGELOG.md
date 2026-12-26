@@ -2,6 +2,14 @@
 
 ## [Unreleased]
 
+## [3.14.1] — 2026-12-26
+
+`rubocop --autocorrect-all` no longer breaks a `ruby:` block by moving part of its code out of it.
+
+**Fixed**
+- When Ruby starts on the line of `ruby:` and goes on below, such as a heredoc or a `begin … rescue`, RuboCop skips the block again. Since 3.14.0, autocorrection could move the end of the heredoc or the `rescue` to column 0, which broke the template. Put the code below `ruby:` to have it checked.
+- A comment at the end of a `ruby:` block stays in the block: `Layout/CommentIndentation`, which moved it to column 0, no longer runs on templates.
+
 ## [3.14.0] — 2026-12-26
 
 `super-slim lint` runs in 11 to 18% less time, and RuboCop checks Ruby written on the line of `ruby:`.
@@ -490,7 +498,8 @@ renders what Slim 5 renders with `format: :html, sort_attrs: false`, byte for by
 - Ruby 3.3 or later, every Ruby still maintained, Rails 8.0 or 8.1 for the railtie, and strscan 3.1.1 or later,
   newer than the one Ruby 3.3 ships.
 
-[Unreleased]: https://github.com/levups/super-slim/compare/v3.14.0...HEAD
+[Unreleased]: https://github.com/levups/super-slim/compare/v3.14.1...HEAD
+[3.14.1]: https://github.com/levups/super-slim/compare/v3.14.0...v3.14.1
 [3.14.0]: https://github.com/levups/super-slim/compare/v3.13.0...v3.14.0
 [3.13.0]: https://github.com/levups/super-slim/compare/v3.12.1...v3.13.0
 [3.12.1]: https://github.com/levups/super-slim/compare/v3.12.0...v3.12.1
