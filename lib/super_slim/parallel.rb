@@ -3,13 +3,13 @@
 require "etc"
 
 module SuperSlim
-  # Maps items in forked processes, one per core, and returns the results in item order. Below
+  # Maps items in forked processes, at most one per core or max_processes, and returns the results in item order. Below
   # minimum_per_process items per process, forking costs more than it saves, and the map stays in this process.
   module Parallel
     module_function
 
-    def map(items, minimum_per_process: 100, &block)
-      process_count = [Etc.nprocessors, items.size / minimum_per_process].min
+    def map(items, minimum_per_process: 100, max_processes: nil, &block)
+      process_count = [Etc.nprocessors, items.size / minimum_per_process, max_processes].compact.min
       return items.map(&block) if process_count < 2 || !Process.respond_to?(:fork)
 
       # Dealt like cards: neighbouring templates, as heavy as each other, would load one process with all of them.

@@ -32,7 +32,7 @@ module SuperSlim
     GITHUB_DATA_SPECIAL = Regexp.union(GITHUB_DATA_ESCAPE_BY_CHARACTER.keys)
     GITHUB_PROPERTY_SPECIAL = Regexp.union(GITHUB_PROPERTY_ESCAPE_BY_CHARACTER.keys)
 
-    # The environment says whether the linter runs in GitHub Actions, where it adds annotations to its text.
+    # The environment controls worker limits and GitHub Actions annotations.
     def initialize(environment: ENV)
       @environment = environment
     end
@@ -86,6 +86,12 @@ module SuperSlim
 
       check = arguments.delete("--check")
       arguments += paths unless stdin_path
+
+      @max_processes = nil
+      if STDIN_COMMANDS.include?(command) && !stdin_path && (jobs = @environment["SUPER_SLIM_JOBS"])
+        @max_processes = Integer(jobs, 10, exception: false)
+        return warn("SUPER_SLIM_JOBS must be a positive integer") || EX_USAGE unless @max_processes&.positive?
+      end
 
       begin
         config_path ||= Linter.configuration_path
@@ -190,7 +196,11 @@ module SuperSlim
       rescue Error => exception
         return warn(printable(exception.message)) || EX_USAGE
       end
-      offenses = stdin_path ? lint_template(linter, stdin_path, from_stdin: true) : Parallel.map(templates(paths)) { lint_template(linter, _1) }.flatten
+      offenses = if stdin_path
+        lint_template(linter, stdin_path, from_stdin: true)
+      else
+        Parallel.map(templates(paths), max_processes: @max_processes) { lint_template(linter, _1) }.flatten
+      end
       @stdin_read = true if stdin_path
       if output_formats == ["json"]
         rule_names = Linter::Rules.all.to_set(&:rule_name)
@@ -282,7 +292,7 @@ module SuperSlim
       formatter = Formatter.new(max_line_length: options["max_line_length"], attribute_delimiters: options.fetch("attribute_delimiters", "()"))
       return format_stdin(formatter, stdin_path, check) if stdin_path
 
-      outcomes = Parallel.map(templates(arguments)) do |path|
+      outcomes = Parallel.map(templates(arguments), max_processes: @max_processes) do |path|
         source = File.read(path)
         formatted = formatter.call(source)
         next if formatted == source

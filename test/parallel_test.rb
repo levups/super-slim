@@ -7,6 +7,16 @@ require "super_slim/parallel"
 class ParallelTest < Minitest::Test
   ITEMS = (1..400).to_a
 
+  def test_one_job_runs_in_the_current_process
+    assert_equal [Process.pid], SuperSlim::Parallel.map(ITEMS, max_processes: 1) { Process.pid }.uniq
+  end
+
+  def test_a_worker_limit_keeps_the_input_order
+    results = SuperSlim::Parallel.map([*ITEMS, 401], max_processes: 2) { |item| [item, Process.pid] }
+    assert_equal [*ITEMS, 401], results.map(&:first)
+    assert_equal [2, Etc.nprocessors].min, results.map(&:last).uniq.size if Process.respond_to?(:fork)
+  end
+
   def test_results_come_back_in_item_order
     assert_equal ITEMS.map { _1 * 2 }, SuperSlim::Parallel.map(ITEMS) { _1 * 2 }
     assert_equal [*ITEMS, 401, 402, 403].map { [_1, -_1] }, SuperSlim::Parallel.map([*ITEMS, 401, 402, 403]) { [_1, -_1] }

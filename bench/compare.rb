@@ -24,6 +24,8 @@ require "super_slim/cli"
 SOURCE_DIRECTORY = File.join(__dir__, "compare")
 OUTPUT_PATH = File.expand_path("../docs/benchmarks.json", __dir__)
 BENCHMARK_SECONDS = Integer(ENV.fetch("BENCHMARK_SECONDS", 5))
+# The published times are those of the default: one worker per core.
+ENV.delete("SUPER_SLIM_JOBS")
 
 PUBLIC_CORPUS_DIRECTORY = File.expand_path("../corpus/cache", __dir__)
 

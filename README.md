@@ -155,6 +155,11 @@ super-slim format --check    # list the files that would change, and fail if the
 super-slim format app/views/posts
 ```
 
+For large directories, `format` and `lint` use up to one worker per core and one per 100 templates.
+On a CI runner with limited memory, set `SUPER_SLIM_JOBS=4` to cap both commands at four workers.
+Use `SUPER_SLIM_JOBS=1` to run in the current process. The limit must be a positive integer.
+It has no effect on `--stdin`.
+
 `fmt` is an alias of `format`. For an editor's unsaved buffer, `super-slim format --stdin PATH` reads the template
 from stdin and writes it formatted to stdout, or unchanged, with the reason on stderr, when the formatter refuses it or the configuration is wrong.
 PATH names the template in messages; the file itself is never read.
