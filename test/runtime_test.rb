@@ -39,6 +39,14 @@ class RuntimeTest < Minitest::Test
     assert_equal "<div>Hello</div>", render("*attributes Hello", attributes: {tag: ""})
   end
 
+  def test_attribute_and_tag_output_escaping_and_spacing_are_independent
+    value = "a&b"
+    assert_equal '<p title="a&amp;b">a&amp;b</p>', render("p title=value = value", value:)
+    assert_equal ' <p title="a&b">a&b</p> ', render("p title==value ==<> value", value:)
+    assert_equal '<p title="a&b">a&amp;b</p> ', render('p title=="a&b" => value', value:)
+    assert_equal ' <p title="a&amp;b">a&b</p>', render('p title="a&b" ==< value', value:)
+  end
+
   def test_a_falsy_html_safe_option_renders_dynamic_classes_and_splats
     [nil, false].each do |html_safe|
       assert_equal %(<p class="a b"></p><a href="/"></a>), render(%(p class=klass\na*{href: "/"}), html_safe:, klass: %w[a b])
