@@ -10,8 +10,8 @@ _buf << "</link>".freeze; posts.each do |post|
 
 _buf << "<item><title>".freeze; _buf << ::ERB::Escape.html_escape((post.title))
 
-_buf << "</title><pubDate>Fri, 30 Oct 2026 10:00:00 +0000</pubDate><enclosure".freeze; case (_super_slim1 = post.url); when true; _buf << " url=\"\"".freeze; when false, nil; else; _buf << " url=\"".freeze; _buf << ::ERB::Escape.html_escape((_super_slim1)); _buf << "\"".freeze; end
-_buf << " length=\"0\" type=\"image/webp\" /><guid".freeze; case (_super_slim2 = no); when true; _buf << " isPermaLink=\"\"".freeze; when false, nil; else; _buf << " isPermaLink=\"".freeze; _buf << ::ERB::Escape.html_escape((_super_slim2)); _buf << "\"".freeze; end; _buf << ">".freeze; _buf << ::ERB::Escape.html_escape((post.id))
+_buf << "</title><pubDate>Fri, 30 Oct 2026 10:00:00 +0000</pubDate><enclosure".freeze; if true.equal?((_super_slim1 = post.url)); _buf << " url=\"\"".freeze; elsif _super_slim1; _buf << " url=\"".freeze; _buf << ::ERB::Escape.html_escape((_super_slim1)); _buf << "\"".freeze; end
+_buf << " length=\"0\" type=\"image/webp\" /><guid".freeze; if true.equal?((_super_slim2 = no)); _buf << " isPermaLink=\"\"".freeze; elsif _super_slim2; _buf << " isPermaLink=\"".freeze; _buf << ::ERB::Escape.html_escape((_super_slim2)); _buf << "\"".freeze; end; _buf << ">".freeze; _buf << ::ERB::Escape.html_escape((post.id))
 _buf << "</guid></item>".freeze; end; _buf << "</channel></rss>".freeze; _buf
 ~~~~~~~~ super_slim: rails
 @output_buffer = output_buffer || ActionView::OutputBuffer.new
@@ -23,8 +23,8 @@ _buf << "</guid></item>".freeze; end; _buf << "</channel></rss>".freeze; _buf
 
 @output_buffer.safe_concat("<item><title>".freeze); @output_buffer << (post.title)
 
-@output_buffer.safe_concat("</title><pubDate>Fri, 30 Oct 2026 10:00:00 +0000</pubDate><enclosure".freeze); case (_super_slim1 = post.url); when true; @output_buffer.safe_concat(" url=\"\"".freeze); when false, nil; else; @output_buffer.safe_concat(" url=\"".freeze); @output_buffer << (_super_slim1); @output_buffer.safe_concat("\"".freeze); end
-@output_buffer.safe_concat(" length=\"0\" type=\"image/webp\" /><guid".freeze); case (_super_slim2 = no); when true; @output_buffer.safe_concat(" isPermaLink=\"\"".freeze); when false, nil; else; @output_buffer.safe_concat(" isPermaLink=\"".freeze); @output_buffer << (_super_slim2); @output_buffer.safe_concat("\"".freeze); end; @output_buffer.safe_concat(">".freeze); @output_buffer << (post.id)
+@output_buffer.safe_concat("</title><pubDate>Fri, 30 Oct 2026 10:00:00 +0000</pubDate><enclosure".freeze); if true.equal?((_super_slim1 = post.url)); @output_buffer.safe_concat(" url=\"\"".freeze); elsif _super_slim1; @output_buffer.safe_concat(" url=\"".freeze); @output_buffer << (_super_slim1); @output_buffer.safe_concat("\"".freeze); end
+@output_buffer.safe_concat(" length=\"0\" type=\"image/webp\" /><guid".freeze); if true.equal?((_super_slim2 = no)); @output_buffer.safe_concat(" isPermaLink=\"\"".freeze); elsif _super_slim2; @output_buffer.safe_concat(" isPermaLink=\"".freeze); @output_buffer << (_super_slim2); @output_buffer.safe_concat("\"".freeze); end; @output_buffer.safe_concat(">".freeze); @output_buffer << (post.id)
 @output_buffer.safe_concat("</guid></item>".freeze); end; @output_buffer.safe_concat("</channel></rss>".freeze); @output_buffer
 ~~~~~~~~ super_slim: fmt
 doctype xml

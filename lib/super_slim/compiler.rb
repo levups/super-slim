@@ -320,12 +320,19 @@ module SuperSlim
       when "false", "nil" then nil
       else
         value = new_variable
-        # A case on literals compiles to a jump table: no `==` call for the strings and numbers most values are.
-        emit_code("case (#{value} = #{attribute.code})")
-        emit_code("when true")
-        emit_boolean_attribute(attribute.name)
-        emit_code("when false, nil")
-        emit_code("else")
+        # Simple reads need no case dispatch table. For arbitrary Ruby the
+        # expression and the assigned value can differ, as in (x = 1; nil).
+        if attribute.code.match?(/\A[@\w.:?!]+\z/)
+          emit_code("if true.equal?((#{value} = #{attribute.code}))")
+          emit_boolean_attribute(attribute.name)
+          emit_code("elsif #{value}")
+        else
+          emit_code("case (#{value} = #{attribute.code})")
+          emit_code("when true")
+          emit_boolean_attribute(attribute.name)
+          emit_code("when false, nil")
+          emit_code("else")
+        end
         emit_attribute(attribute.name, [[:dynamic, value, attribute.escape]])
         emit_code("end")
       end
