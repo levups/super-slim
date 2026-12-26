@@ -72,17 +72,25 @@ module SuperSlim
             # byterindex must start at a character boundary, even for an incomplete template.
             line_start = (@source.byterindex("\n", byte_offset(first - 1)) || -1) + 1
             line_head = @source.byteslice(line_start...byte_offset(first))
-            first -= line_head.size unless line_head.match?(ENGINE_COLON)
+            inline = line_head.match?(ENGINE_COLON)
+            first -= line_head.size unless inline
           end
           fragment = Fragment.new(@source.byteslice(byte_offset(first)...byte_offset(last)), first)
           case kind
           when :text then interpolations(fragment)
           when :code then without_block_syntax(fragment)
-          when :embedded_ruby then [fragment]
+          when :embedded_ruby then (inline && !first_line_independent?(fragment.code)) ? [] : [fragment]
           end
         end
       rescue SyntaxError
         []
+      end
+
+      # RuboCop reads the code after `ruby:` as if it started at column 0: it would align the end of a heredoc or
+      # the `rescue` of a `begin` opened there with that column, out of the block.
+      def first_line_independent?(code)
+        # With its line break: without it, the parser gem reads `puts <<~SQL` as `puts << ~SQL`.
+        code.split(/(?<=\n)/, 2).all? { processed_source_of(_1).valid_syntax? }
       end
 
       # A `ruby:` block starts at the beginning of its first line, so the cursor also moves back.
