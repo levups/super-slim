@@ -38,6 +38,8 @@ module SuperSlim
       ESCAPED_INTERPOLATION = /\\#\{/
       UNESCAPED_INTERPOLATION_CODE = /\A\{.*\}\z/m
       TEXT_WITHOUT_INTERPOLATION = /[^#\\]+|./m
+      # UTF-8 has been validated by the parser. Only leading bytes are read.
+      WIDTH_BY_BYTE = ([1] * 192 + [2] * 32 + [3] * 16 + [4] * 16).freeze
 
       def self.call(processed_source)
         new(processed_source).call if processed_source.path&.end_with?(".slim")
@@ -63,11 +65,17 @@ module SuperSlim
       def fragments
         parser = Parser.new(file: @processed_source.path, outline: true, tailwind_classes: tailwind_classes?)
         parser.call(@source)
+        @byte = @character = 0
         parser.ruby_ranges.flat_map do |kind, first, last|
+          start = byte_offset(first)
           # From the start of its first line, so that the indentation of a `ruby:` block is the same on every line.
-          # byterindex must start at a character boundary, even for an incomplete template.
-          first = character_offset((@source.byterindex("\n", byte_offset(first - 1)) || -1) + 1) if kind == :embedded_ruby
-          fragment = Fragment.new(@source.byteslice(byte_offset(first)...byte_offset(last)), first)
+          if kind == :embedded_ruby
+            # byterindex must start at a character boundary, even for an incomplete template.
+            line_start = (@source.byterindex("\n", byte_offset(first - 1)) || -1) + 1
+            first -= @source.byteslice(line_start...start).size
+            start = line_start
+          end
+          fragment = Fragment.new(@source.byteslice(start...byte_offset(last)), first)
           case kind
           when :text then interpolations(fragment)
           when :code then without_block_syntax(fragment)
@@ -78,24 +86,21 @@ module SuperSlim
         []
       end
 
-      # The ranges count characters, and slicing by characters counts them again from the start of the template
-      # at each slice: on a template that isn't ASCII, each character's byte offset is worked out once.
+      # Resume at the last boundary. An embedded block can overlap a
+      # multiline attribute, so step back locally across continuation bytes.
       def byte_offset(character_offset)
-        byte_offsets ? byte_offsets[character_offset] : character_offset
-      end
+        return character_offset if @source.ascii_only?
 
-      def character_offset(byte_offset)
-        byte_offsets ? byte_offsets.bsearch_index { _1 >= byte_offset } : byte_offset
-      end
-
-      def byte_offsets
-        return if @source.ascii_only?
-
-        @byte_offsets ||= begin
-          offsets = [0]
-          @source.each_char { |character| offsets << offsets.last + character.bytesize }
-          offsets
+        while @character > character_offset
+          @byte -= 1
+          @byte -= 1 while (@source.getbyte(@byte) & 0xc0) == 0x80
+          @character -= 1
         end
+        while @character < character_offset
+          @byte += WIDTH_BY_BYTE[@source.getbyte(@byte)]
+          @character += 1
+        end
+        @byte
       end
 
       # A broken configuration is `super-slim lint`'s to report: here it would stop RuboCop on every template.

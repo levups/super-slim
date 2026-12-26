@@ -55,6 +55,31 @@ class RuboCopTest < Minitest::Test
     assert_equal "p Posts\n= link_to 'Comments', '/'\np by alice\n", File.read(File.join(@directory, "page.html.slim"))
   end
 
+  def test_autocorrection_after_multibyte_text
+    template = "p café 東京 🎬\r\nruby:\r\n  a = [1,2]\r\np = foo( 1 )\r\n"
+    rubocop("--autocorrect-all", template:)
+    assert_equal "p café 東京 🎬\nruby:\n  a = [1, 2]\np = foo(1)\n", File.read(File.join(@directory, "page.html.slim"))
+  end
+
+  def test_autocorrection_preserves_text_between_ruby_fragments
+    random = Random.new(42)
+    alphabet = ["a", "é", "東", "🎬", "\u0301"]
+    template = +""
+    expected = +""
+    1_000.times do
+      text = Array.new(random.rand(1..20)) { alphabet.sample(random:) }.join
+      template << "p #{text} \#{foo( 1 )} and \#{bar( 2 )}\n"
+      expected << "p #{text} \#{foo(1)} and \#{bar(2)}\n"
+    end
+    rubocop("--autocorrect-all", template:)
+    assert_equal expected, File.read(File.join(@directory, "page.html.slim"))
+  end
+
+  def test_a_multiline_attribute_can_overlap_the_next_ruby_range
+    template = "ruby x=\": aa\n🎬\"\np = foo( 1 )\n"
+    assert_includes rubocop("--format", "simple", template:), "Layout/SpaceInsideParens"
+  end
+
   def test_a_multibyte_character_before_an_embedded_range_does_not_stop_linting
     template = "ruby x=\": a\né\"\np = foo( 1 )\n"
     assert_includes rubocop("--format", "simple", template:), "Layout/SpaceInsideParens"
