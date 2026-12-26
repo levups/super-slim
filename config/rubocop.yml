@@ -291,6 +291,10 @@ Style/StaticClass:
   Exclude:
     - "**/*.slim"
 
+Style/StringConcatenation:
+  Exclude:
+    - "**/*.slim"
+
 Style/SwapValues:
   Exclude:
     - "**/*.slim"

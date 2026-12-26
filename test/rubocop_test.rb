@@ -90,6 +90,11 @@ class RuboCopTest < Minitest::Test
     assert_equal "#{template}p = foo(1)\n", autocorrected("#{template}p = foo( 1 )\n")
   end
 
+  # link_to("a", b) + " c" is HTML-safe, "#{link_to("a", b)} c" is not: Rails would escape the link.
+  def test_autocorrection_keeps_concatenated_html_safe
+    assert_equal "= a(1) + ' c'\n", autocorrected("= a( 1 ) + ' c'\n")
+  end
+
   def test_autocorrection_of_a_ruby_block_below_a_multiline_attribute
     template = "ruby x=\":\n🎬\"\n  a = [1,2]\np = foo( 1 )\n"
     assert_equal "ruby x=\":\n🎬\"\n  a = [1, 2]\np = foo(1)\n", autocorrected(template)
