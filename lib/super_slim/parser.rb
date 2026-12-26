@@ -278,7 +278,11 @@ module SuperSlim
 
       if @outline
         @structure_lineno = @lineno
-        @outline[@lineno] = LineInfo.new(:structure, @indents.size - 1)
+        # next_line already created this entry as a possible continuation.
+        info = @outline[@lineno]
+        info.kind = :structure
+        info.depth = @indents.size - 1
+        info.owner = nil
       end
       parse_line_indicators
     end
