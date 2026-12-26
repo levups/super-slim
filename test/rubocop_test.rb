@@ -58,6 +58,11 @@ class RuboCopTest < Minitest::Test
     assert_equal "p café 東京 🎬 \#{foo(1)} é \#{bar(2)}\nruby:\n  a = [1, 2]\np = foo(1)\n", autocorrected(template)
   end
 
+  def test_autocorrection_of_ruby_on_the_line_of_its_engine
+    template = "ruby: a = foo( 1 )\n  b = [1,2]\np é\nruby: c = foo( 1 )\nli: ruby: d = [1,2]\n"
+    assert_equal "ruby: a = foo(1)\n  b = [1, 2]\np é\nruby: c = foo(1)\nli: ruby: d = [1, 2]\n", autocorrected(template)
+  end
+
   def test_a_multiline_attribute_can_overlap_the_next_ruby_range
     template = "ruby x=\": aaaa\n🎬\"\n  a = [1,2]\np = foo( 1 )\n"
     assert_includes autocorrected(template), "  a = [1, 2]\np = foo(1)\n"
