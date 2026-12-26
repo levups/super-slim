@@ -124,8 +124,8 @@ module SuperSlim
         @ruby_ranges = []
       end
       normalized = normalize(source)
-      @line_starts = line_starts(normalized, source.size - normalized.size) if @record_outline
       @lines = Parser.split_lines(normalized)
+      @line_starts = line_starts(normalized, source.size - normalized.size) if @record_outline
       @scanner = StringScanner.new("")
       @stacks = [root]
       @indents = []
@@ -166,8 +166,11 @@ module SuperSlim
           line_starts << byte_order_mark_size + line_start
         end
         line_starts << byte_order_mark_size + source.bytesize if line_start < source.bytesize
-      else
+      elsif source.include?("\r\n")
         source.each_line { |line| line_starts << line_starts.last + line.size }
+      else
+        # Only starts of lines kept by split_lines are read. Each separator is one character.
+        @lines.each { |line| line_starts << line_starts.last + line.size + 1 }
       end
       line_starts
     end
