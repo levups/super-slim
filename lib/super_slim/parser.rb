@@ -20,8 +20,10 @@ module SuperSlim
     DOCTYPE = /doctype\b/
 
     ATTRIBUTE_NAME = /\s*([^\0\s"'><\/=()\[\]{}]+)/
-    QUOTED_ATTRIBUTE = /#{ATTRIBUTE_NAME}\s*=(=?)\s*("|')/
-    CODE_ATTRIBUTE = /#{ATTRIBUTE_NAME}\s*=(=?)\s*/
+    # Optional captures return nil for an ordinary =, avoiding an empty
+    # String from StringScanner for every escaped attribute and tag output.
+    QUOTED_ATTRIBUTE = /#{ATTRIBUTE_NAME}\s*=(=)?\s*("|')/
+    CODE_ATTRIBUTE = /#{ATTRIBUTE_NAME}\s*=(=)?\s*/
     SPLAT = /\s*\*(?=[^\s]+)/
     ATTRIBUTE_LIST_OPENING = /\s*([(\[{])/
     BLANK_LINE = /\A\s*\z/
@@ -39,7 +41,7 @@ module SuperSlim
     HTML_COMMENT = /\/!( ?)/
     CONDITIONAL_COMMENT = /\/\[\s*(.*?)\s*\]\s*\z/
     NESTED_TAG = /\s*:\s*/
-    TAG_OUTPUT = /\s*=(=?)(['<>]*)/
+    TAG_OUTPUT = /\s*=(=)?(['<>]+)?/
     CLOSED_TAG = /\s*\/\s*/
     SHORTCUT_VALUE_TO_ESCAPE = /[&<>"']/
     # Runs of characters the scanners would otherwise copy one by one: no delimiter, no line continuation.
@@ -278,7 +280,11 @@ module SuperSlim
 
       if @outline
         @structure_lineno = @lineno
-        @outline[@lineno] = LineInfo.new(:structure, @indents.size - 1)
+        # next_line already created this entry as a possible continuation.
+        info = @outline[@lineno]
+        info.kind = :structure
+        info.depth = @indents.size - 1
+        info.owner = nil
       end
       parse_line_indicators
     end
@@ -538,9 +544,9 @@ module SuperSlim
         [content]
       elsif @scanner.skip(TAG_OUTPUT)
         @outline[@lineno].output_column = output_column if @outline
-        escape = @scanner[1] != "="
+        escape = @scanner[1].nil?
         markers = @scanner[2]
-        output_whitespace = [markers.include?("<"), markers.include?(">")]
+        output_whitespace = [markers.include?("<"), markers.include?(">")] if markers
         children = []
         lineno = @lineno
         [[located(Output.new(parse_broken_line, escape, children), lineno)], children, output_whitespace]
@@ -573,11 +579,11 @@ module SuperSlim
             Splat.new(parse_ruby_code(closing))
           elsif @scanner.skip(QUOTED_ATTRIBUTE)
             name = @scanner[1]
-            escape = @scanner[2].empty?
+            escape = @scanner[2].nil?
             QuotedAttribute.new(name, escape, parse_quoted_attribute(@scanner[3]))
           elsif @scanner.skip(CODE_ATTRIBUTE)
             name = @scanner[1]
-            escape = @scanner[2].empty?
+            escape = @scanner[2].nil?
             code = parse_ruby_code(closing)
             syntax_error!("Invalid empty attribute") if code.empty?
             CodeAttribute.new(name, escape, code)
