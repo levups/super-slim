@@ -1,47 +1,47 @@
 {
-  "measured_on": "2026-11-30",
+  "measured_on": "2026-12-26",
   "ruby": "ruby 4.0.10 (2026-11-19 revision a704b7cd95) +YJIT +PRISM [arm64-darwin27]",
   "yjit": true,
   "page": "24 post cards, 11772 bytes of HTML",
   "engines": [
     {
       "name": "SuperSlim",
-      "version": "3.9.0",
-      "compiles_per_second": 15772,
-      "compile_allocations": 386,
-      "renders_per_second": 73507,
-      "render_allocations": 111
+      "version": "3.13.0",
+      "compiles_per_second": 15589,
+      "compile_allocations": 396,
+      "renders_per_second": 81534,
+      "render_allocations": 99
     },
     {
       "name": "Slim",
       "version": "5.2.2",
-      "compiles_per_second": 1444,
+      "compiles_per_second": 1473,
       "compile_allocations": 8667,
-      "renders_per_second": 31640,
+      "renders_per_second": 30779,
       "render_allocations": 480
     },
     {
       "name": "Haml",
       "version": "7.5.2",
-      "compiles_per_second": 1651,
+      "compiles_per_second": 1647,
       "compile_allocations": 7266,
-      "renders_per_second": 44080,
+      "renders_per_second": 44002,
       "render_allocations": 471
     },
     {
       "name": "Erubi",
       "version": "1.13.1",
-      "compiles_per_second": 58046,
+      "compiles_per_second": 56516,
       "compile_allocations": 161,
-      "renders_per_second": 73005,
+      "renders_per_second": 75773,
       "render_allocations": 115
     },
     {
       "name": "Herb",
-      "version": "0.11.2",
-      "compiles_per_second": 6228,
+      "version": "0.11.3",
+      "compiles_per_second": 6499,
       "compile_allocations": 2233,
-      "renders_per_second": 20822,
+      "renders_per_second": 20355,
       "render_allocations": 830
     }
   ],
@@ -52,17 +52,17 @@
   "corpora": [
     {
       "label": "A production Rails app",
-      "templates": 1251,
+      "templates": 1283,
       "engines": [
         {
           "name": "SuperSlim",
-          "milliseconds": 70.5,
-          "allocations": 294235
+          "milliseconds": 74.4,
+          "allocations": 303339
         },
         {
           "name": "Slim",
-          "milliseconds": 369,
-          "allocations": 5862613
+          "milliseconds": 396,
+          "allocations": 5916209
         }
       ]
     },
@@ -72,13 +72,13 @@
       "engines": [
         {
           "name": "SuperSlim",
-          "milliseconds": 423,
-          "allocations": 1715504
+          "milliseconds": 416,
+          "allocations": 1725852
         },
         {
           "name": "Slim",
-          "milliseconds": 2218,
-          "allocations": 35891119
+          "milliseconds": 2247,
+          "allocations": 35890167
         }
       ]
     }
@@ -89,18 +89,18 @@
     "commands": [
       {
         "name": "super-slim lint",
-        "milliseconds": 471,
-        "cpu_milliseconds": 4145
+        "milliseconds": 613,
+        "cpu_milliseconds": 5059
       },
       {
         "name": "super-slim format --check",
-        "milliseconds": 503,
-        "cpu_milliseconds": 5522
+        "milliseconds": 549,
+        "cpu_milliseconds": 5947
       },
       {
         "name": "slim-lint 0.37.0",
-        "milliseconds": 4671,
-        "cpu_milliseconds": 4676
+        "milliseconds": 5151,
+        "cpu_milliseconds": 5128
       }
     ]
   }
