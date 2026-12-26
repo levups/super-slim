@@ -58,6 +58,11 @@ class RuboCopTest < Minitest::Test
     assert_equal "p café 東京 🎬 \#{foo(1)} é \#{bar(2)}\nruby:\n  a = [1, 2]\np = foo(1)\n", autocorrected(template)
   end
 
+  def test_autocorrection_of_ruby_on_the_line_of_its_engine
+    template = "ruby: a = foo( 1 )\n  b = [1,2]\np é\nruby: c = foo( 1 )\nli: ruby: d = [1,2]\n"
+    assert_equal "ruby: a = foo(1)\n  b = [1, 2]\np é\nruby: c = foo(1)\nli: ruby: d = [1, 2]\n", autocorrected(template)
+  end
+
   def test_autocorrection_of_a_ruby_block_below_a_multiline_attribute
     template = "ruby x=\":\n🎬\"\n  a = [1,2]\np = foo( 1 )\n"
     assert_equal "ruby x=\":\n🎬\"\n  a = [1, 2]\np = foo(1)\n", autocorrected(template)
