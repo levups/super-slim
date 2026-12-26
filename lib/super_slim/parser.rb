@@ -399,7 +399,8 @@ module SuperSlim
       @scanner_column += @scanner.charpos - @scanner[3].size - 1 - attributes_source.size
       @scanner.string = attributes_source
       attributes = parse_attributes
-      located Embedded.new(engine, parse_text_block(text, text_indent, (engine == "ruby") ? :embedded_ruby : :text), attributes), lineno
+      children = parse_text_block(text, text_indent, (engine == "ruby") ? :embedded_ruby : :text, lineno:)
+      located Embedded.new(engine, children, attributes), lineno
     end
 
     def skip_comment_block
@@ -409,16 +410,21 @@ module SuperSlim
       end
     end
 
-    def parse_text_block(first_line = nil, text_indent = nil, kind = :text)
+    def parse_text_block(first_line = nil, text_indent = nil, kind = :text, lineno: @lineno)
       nodes = []
       if !first_line || first_line.empty?
         text_indent = nil
       else
         nodes << Text.new(first_line)
         if @outline
-          @outline[@lineno].text = true
-          first = @line_starts[@lineno] + @line.rstrip.size - first_line.rstrip.size
-          last = line_end_offset
+          @outline[lineno].text = true
+          if lineno == @lineno
+            last = line_end_offset
+            first = last - first_line.rstrip.size
+          elsif kind == :embedded_ruby
+            # The attribute ended on a later line: the block below is the rest of code RuboCop can't read whole.
+            kind = nil
+          end
         end
       end
 
@@ -466,7 +472,7 @@ module SuperSlim
       end
       if @outline
         rendered_blank_linenos.each { @outline[_1].kind = :blank }
-        record_ruby(kind, first, last) if first
+        record_ruby(kind, first, last) if first && kind
       end
       nodes
     end

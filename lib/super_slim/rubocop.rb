@@ -85,7 +85,7 @@ module SuperSlim
         []
       end
 
-      # Ranges can overlap (an embedded block and a multiline attribute), so the cursor also moves back.
+      # A `ruby:` block starts at the beginning of its first line, so the cursor also moves back.
       def byte_offset(character_offset)
         return character_offset if @source.ascii_only?
 
