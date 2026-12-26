@@ -26,13 +26,15 @@ module SuperSlim
     # File names and template text reach the terminal and CI logs, where escapes and a `::` line are commands, and
     # bidirectional overrides reorder what a reader sees. A backslash is escaped too, so that `\e` can only be one.
     CONTROL_CHARACTER = /[\x00-\x08\x0a-\x1f\x7f\u0080-\u009f\u061c\u200e\u200f\u202a-\u202e\u2066-\u2069\\]/
+    # The same for ASCII text, nearly all of it: characters past ASCII make a regexp several times slower, matching or not.
+    ASCII_CONTROL_CHARACTER = /[\x00-\x08\x0a-\x1f\x7f\\]/
     # What a GitHub workflow command reads as the end of its message, or of one of its properties.
     GITHUB_DATA_ESCAPE_BY_CHARACTER = {"%" => "%25", "\r" => "%0D", "\n" => "%0A"}.freeze
     GITHUB_PROPERTY_ESCAPE_BY_CHARACTER = GITHUB_DATA_ESCAPE_BY_CHARACTER.merge(":" => "%3A", "," => "%2C").freeze
     GITHUB_DATA_SPECIAL = Regexp.union(GITHUB_DATA_ESCAPE_BY_CHARACTER.keys)
     GITHUB_PROPERTY_SPECIAL = Regexp.union(GITHUB_PROPERTY_ESCAPE_BY_CHARACTER.keys)
 
-    # The environment says whether the linter runs in GitHub Actions, where it adds annotations to its text.
+    # The environment controls worker limits and GitHub Actions annotations.
     def initialize(environment: ENV)
       @environment = environment
     end
@@ -86,6 +88,12 @@ module SuperSlim
 
       check = arguments.delete("--check")
       arguments += paths unless stdin_path
+
+      @max_processes = nil
+      if STDIN_COMMANDS.include?(command) && !stdin_path && (jobs = @environment["SUPER_SLIM_JOBS"])
+        @max_processes = Integer(jobs, 10, exception: false)
+        return warn("SUPER_SLIM_JOBS must be a positive integer") || EX_USAGE unless @max_processes&.positive?
+      end
 
       begin
         config_path ||= Linter.configuration_path
@@ -190,7 +198,11 @@ module SuperSlim
       rescue Error => exception
         return warn(printable(exception.message)) || EX_USAGE
       end
-      offenses = stdin_path ? lint_template(linter, stdin_path, from_stdin: true) : Parallel.map(templates(paths)) { lint_template(linter, _1) }.flatten
+      offenses = if stdin_path
+        lint_template(linter, stdin_path, from_stdin: true)
+      else
+        Parallel.map(templates(paths), max_processes: @max_processes) { lint_template(linter, _1) }.flatten
+      end
       @stdin_read = true if stdin_path
       if output_formats == ["json"]
         rule_names = Linter::Rules.all.to_set(&:rule_name)
@@ -282,7 +294,7 @@ module SuperSlim
       formatter = Formatter.new(max_line_length: options["max_line_length"], attribute_delimiters: options.fetch("attribute_delimiters", "()"))
       return format_stdin(formatter, stdin_path, check) if stdin_path
 
-      outcomes = Parallel.map(templates(arguments)) do |path|
+      outcomes = Parallel.map(templates(arguments), max_processes: @max_processes) do |path|
         source = File.read(path)
         formatted = formatter.call(source)
         next if formatted == source
@@ -390,8 +402,10 @@ module SuperSlim
 
     def printable(text)
       text = text.dup.force_encoding(Encoding::UTF_8) if text.encoding == Encoding::BINARY
+      text = text.scrub
+      control_character = text.ascii_only? ? ASCII_CONTROL_CHARACTER : CONTROL_CHARACTER
       # GitHub's runner also reads `##[command]` anywhere in a line: `##[stop-commands]` would swallow the annotations.
-      text.scrub.gsub(CONTROL_CHARACTER) { |character| (character.ord > 0x7f) ? Kernel.format("\\u%04X", character.ord) : character.inspect[1...-1] }.gsub("##[", "#\\x23[")
+      text.gsub(control_character) { |character| (character.ord > 0x7f) ? Kernel.format("\\u%04X", character.ord) : character.inspect[1...-1] }.gsub("##[", "#\\x23[")
     end
   end
 end

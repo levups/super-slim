@@ -5,12 +5,21 @@ require "slim"
 require "super_slim"
 
 class FormatterTest < Minitest::Test
+  def test_structure_after_a_multiline_expression_and_a_blank_line
+    expected = "section\n  = title(\n    user)\n\n  p Hi\nfooter\n"
+    assert_formats expected, "section\n    = title(\n      user)\n\n    p Hi\nfooter\n"
+  end
+
   def test_indents_two_spaces_per_level
     assert_formats "ul\n  li\n    a href=\"/\" Home\n", "ul\n    li\n       a href=\"/\" Home\n"
   end
 
   def test_shifts_text_blocks_whole_to_keep_the_whitespace_they_render
     assert_formats "div\n  |\n    one\n      two\n", "div\n    |\n      one\n        two\n"
+  end
+
+  def test_shifts_text_blocks_indented_with_tabs
+    assert_formats "div\n  p\n    |\n        one\n            two\n", "div\n\tp\n\t\t|\n\t\t\tone\n\t\t\t\ttwo\n"
   end
 
   def test_spaces_control_and_output_markers
@@ -147,6 +156,10 @@ class FormatterTest < Minitest::Test
 
     assert_equal expected, SuperSlim::Formatter.call(source)
     assert_equal expected, SuperSlim::Formatter.new(max_line_length: 20).call(source)
+  end
+
+  def test_a_literal_class_before_a_conditional_one_becomes_a_shortcut
+    assert_wraps %(a.nav-link class=("active" if current) href=url Home\n), %(a class="nav-link" class=("active" if current) href=url Home\n), max_line_length: 80
   end
 
   def test_format_off_without_on_leaves_the_rest_of_its_block_as_written

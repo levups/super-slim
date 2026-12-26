@@ -20,8 +20,10 @@ module SuperSlim
     DOCTYPE = /doctype\b/
 
     ATTRIBUTE_NAME = /\s*([^\0\s"'><\/=()\[\]{}]+)/
-    QUOTED_ATTRIBUTE = /#{ATTRIBUTE_NAME}\s*=(=?)\s*("|')/
-    CODE_ATTRIBUTE = /#{ATTRIBUTE_NAME}\s*=(=?)\s*/
+    # Optional captures return nil for an ordinary =, avoiding an empty
+    # String from StringScanner for every escaped attribute and tag output.
+    QUOTED_ATTRIBUTE = /#{ATTRIBUTE_NAME}\s*=(=)?\s*("|')/
+    CODE_ATTRIBUTE = /#{ATTRIBUTE_NAME}\s*=(=)?\s*/
     SPLAT = /\s*\*(?=[^\s]+)/
     ATTRIBUTE_LIST_OPENING = /\s*([(\[{])/
     BLANK_LINE = /\A\s*\z/
@@ -39,7 +41,7 @@ module SuperSlim
     HTML_COMMENT = /\/!( ?)/
     CONDITIONAL_COMMENT = /\/\[\s*(.*?)\s*\]\s*\z/
     NESTED_TAG = /\s*:\s*/
-    TAG_OUTPUT = /\s*=(=?)(['<>]*)/
+    TAG_OUTPUT = /\s*=(=)?(['<>]+)?/
     CLOSED_TAG = /\s*\/\s*/
     SHORTCUT_VALUE_TO_ESCAPE = /[&<>"']/
     # Runs of characters the scanners would otherwise copy one by one: no delimiter, no line continuation.
@@ -124,8 +126,8 @@ module SuperSlim
         @ruby_ranges = []
       end
       normalized = normalize(source)
-      @line_starts = line_starts(normalized, source.size - normalized.size) if @record_outline
       @lines = Parser.split_lines(normalized)
+      @line_starts = line_starts(normalized, source.size - normalized.size) if @record_outline
       @scanner = StringScanner.new("")
       @stacks = [root]
       @indents = []
@@ -166,8 +168,11 @@ module SuperSlim
           line_starts << byte_order_mark_size + line_start
         end
         line_starts << byte_order_mark_size + source.bytesize if line_start < source.bytesize
-      else
+      elsif source.include?("\r\n")
         source.each_line { |line| line_starts << line_starts.last + line.size }
+      else
+        # Only starts of lines kept by split_lines are read. Each separator is one character.
+        @lines.each { |line| line_starts << line_starts.last + line.size + 1 }
       end
       line_starts
     end
@@ -278,7 +283,11 @@ module SuperSlim
 
       if @outline
         @structure_lineno = @lineno
-        @outline[@lineno] = LineInfo.new(:structure, @indents.size - 1)
+        # next_line already created this entry as a possible continuation.
+        info = @outline[@lineno]
+        info.kind = :structure
+        info.depth = @indents.size - 1
+        info.owner = nil
       end
       parse_line_indicators
     end
@@ -509,25 +518,27 @@ module SuperSlim
       parse_attributes(attributes, outline: true)
 
       siblings = @stacks.last
-      content, block, output_whitespace = parse_tag_content
-      siblings << Static.new(" ") if leading_whitespace
-      siblings << located(Tag.new(tag, attributes, content), tag_lineno)
-      siblings << Static.new(" ") if trailing_whitespace
-      if output_whitespace
-        output_leading_whitespace, output_trailing_whitespace = output_whitespace
-        siblings.insert(-2, Static.new(" ")) if output_leading_whitespace && !leading_whitespace
-        siblings << Static.new(" ") if output_trailing_whitespace && !trailing_whitespace
+      parse_tag_content do |content, block, markers|
+        siblings << Static.new(" ") if leading_whitespace
+        siblings << located(Tag.new(tag, attributes, content), tag_lineno)
+        siblings << Static.new(" ") if trailing_whitespace
+        if markers
+          siblings.insert(-2, Static.new(" ")) if !leading_whitespace && markers.include?("<")
+          siblings << Static.new(" ") if !trailing_whitespace && markers.include?(">")
+        end
+        nest(block) if block
       end
-      nest(block) if block
     end
 
-    # Returns the tag content, the block expecting indented children, and the whitespace an `=<>` output adds.
+    # Yield the content, the block expecting indented children and any output
+    # markers without packing them in a temporary array on every tag.
+    # A second argument keeps Ruby from destructuring the content array.
     def parse_tag_content
       # Not `column`, which counts the spaces stripped from the end of a continuation line.
       output_column = @scanner_column + scanner_charpos if @outline
       if @scanner.skip(NESTED_TAG)
         (@outline[@lineno].nested_tag_columns ||= []) << [output_column, @scanner_column + scanner_charpos] if @outline
-        return [[parse_embedded(@scanner[1], @scanner[2], @scanner.rest)]] if @scanner.skip(ENGINE)
+        return yield [parse_embedded(@scanner[1], @scanner[2], @scanner.rest)], nil if @scanner.skip(ENGINE)
 
         (tag = scan_tag) || syntax_error!("Expected tag")
         content = []
@@ -535,25 +546,24 @@ module SuperSlim
         stack_index = @stacks.size - 1
         parse_tag(tag)
         @stacks.delete_at(stack_index)
-        [content]
+        yield content, nil
       elsif @scanner.skip(TAG_OUTPUT)
         @outline[@lineno].output_column = output_column if @outline
-        escape = @scanner[1] != "="
+        escape = @scanner[1].nil?
         markers = @scanner[2]
-        output_whitespace = [markers.include?("<"), markers.include?(">")]
         children = []
         lineno = @lineno
-        [[located(Output.new(parse_broken_line, escape, children), lineno)], children, output_whitespace]
+        yield [located(Output.new(parse_broken_line, escape, children), lineno)], children, markers
       elsif @scanner.skip(CLOSED_TAG)
         syntax_error!("Unexpected text after closed tag") unless @scanner.eos?
-        [nil]
+        yield nil, nil
       elsif @scanner.match?(BLANK_REST)
         content = []
-        [content, content]
+        yield content, content
       else
         @scanner.pos += 1 if @scanner.peek_byte == SPACE_BYTE
         text_indent = column
-        [[TextBlock.new(parse_text_block(@scanner.rest, text_indent))]]
+        yield [TextBlock.new(parse_text_block(@scanner.rest, text_indent))], nil
       end
     end
 
@@ -573,11 +583,11 @@ module SuperSlim
             Splat.new(parse_ruby_code(closing))
           elsif @scanner.skip(QUOTED_ATTRIBUTE)
             name = @scanner[1]
-            escape = @scanner[2].empty?
+            escape = @scanner[2].nil?
             QuotedAttribute.new(name, escape, parse_quoted_attribute(@scanner[3]))
           elsif @scanner.skip(CODE_ATTRIBUTE)
             name = @scanner[1]
-            escape = @scanner[2].empty?
+            escape = @scanner[2].nil?
             code = parse_ruby_code(closing)
             syntax_error!("Invalid empty attribute") if code.empty?
             CodeAttribute.new(name, escape, code)
@@ -608,18 +618,20 @@ module SuperSlim
 
     def parse_ruby_code(outer_closing)
       first = source_offset if @outline
-      code = +""
+      # Slice once per physical line. Only continuations need an accumulator.
+      start = @scanner.pos
+      code = nil
       depth = 0
       opening = closing = nil
       code_end = CODE_END_BY_CLOSING[outer_closing]
 
       until @scanner.eos? || (depth == 0 && @scanner.match?(code_end))
         if @scanner.match?(LINE_CONTINUATION)
-          code << @scanner.getch << "\n"
+          code ||= +""
+          code << @scanner.string.byteslice(start, @scanner.pos - start + 1) << "\n"
           expect_next_line
-        elsif (chunk = @scanner.scan((depth == 0) ? CODE_CHUNK_BY_CLOSING[outer_closing] : NESTED_CODE_CHUNK_BY_OPENING[opening]))
-          code << chunk
-        else
+          start = @scanner.pos
+        elsif !@scanner.skip((depth == 0) ? CODE_CHUNK_BY_CLOSING[outer_closing] : NESTED_CODE_CHUNK_BY_OPENING[opening])
           character = @scanner.getch
           if depth > 0
             depth += (character == opening) ? 1 : -1
@@ -628,17 +640,18 @@ module SuperSlim
             opening = character
             closing = DELIMITERS[opening]
           end
-          code << character
         end
       end
       syntax_error!("Expected closing delimiter #{closing}") if depth != 0
       record_ruby(:code, first, source_offset) if @outline
-      code
+      last = @scanner.string.byteslice(start, @scanner.pos - start)
+      code ? (code << last) : last
     end
 
     def parse_quoted_attribute(quote)
       first = source_offset if @outline
-      value = +""
+      start = @scanner.pos
+      value = nil
       depth = 0
       breaks = 0
       quote_byte = quote.ord
@@ -647,19 +660,21 @@ module SuperSlim
         if @scanner.eos? || @scanner.match?(BACKSLASH_AT_END)
           # Unlike a stripped continuation line, a line read whole keeps its trailing whitespace in the value.
           @outline[@lineno].text = true if @outline && @scanner.eos? && @scanner.string.equal?(@line)
-          value << (@scanner.eos? ? "\n" : " ")
+          value ||= +""
+          value << @scanner.string.byteslice(start, @scanner.pos - start) << (@scanner.eos? ? "\n" : " ")
           breaks += 1
           expect_next_line
-        elsif (chunk = @scanner.scan(QUOTED_CHUNK_BY_QUOTE[quote]))
-          value << chunk
-        else
+          start = @scanner.pos
+        elsif !@scanner.skip(QUOTED_CHUNK_BY_QUOTE[quote])
           byte = @scanner.peek_byte
           depth += 1 if byte == OPENING_BRACE
           depth -= 1 if byte == CLOSING_BRACE
-          value << @scanner.getch
+          @scanner.pos += 1
         end
       end
 
+      last = @scanner.string.byteslice(start, @scanner.pos - start)
+      value = value ? (value << last) : last
       # A break inside an interpolation is already a line of the compiled code, which keeps it: only the others get
       # a newline node.
       (breaks - Compiler.interpolation_newlines(value)).times { @stacks.last << NEWLINE } if breaks > 0

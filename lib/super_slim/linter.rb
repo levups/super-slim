@@ -69,7 +69,9 @@ module SuperSlim
 
           visits << [node, ancestors]
           children = children_of(node)
-          frames << [children, 0, ancestors.under(node, line_by_node)] if children
+          next if !children || AST.empty?(children)
+
+          frames << [children, 0, ancestors.under(node, line_by_node)]
         end
         visits
       end
@@ -92,9 +94,6 @@ module SuperSlim
       def line_of(node)
         line_by_node[node]
       end
-
-      def each_node(&) = visits.each(&)
-      def each_tag(&) = tag_visits.each(&)
     end
 
     CONFIG_FILE = ".super-slim.yml"

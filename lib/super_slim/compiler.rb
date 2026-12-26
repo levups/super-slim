@@ -10,6 +10,8 @@ module SuperSlim
     VOID_ELEMENTS = %w[area base br col embed hr img input keygen link menuitem meta param source track wbr].to_h { [_1, true] }.freeze
     HYPHENATED_ATTRIBUTES = %w[data aria].freeze
     MAX_SCANNED_ATTRIBUTES = 8
+    # Without a space, a parenthesis or a semicolon, the condition can only be one expression.
+    CONDITIONAL_CLASS = /\A\((["'])([\w :.-]+)\1 (if|unless) ([@\w.?!:\[\]]+)\)\z/
     DOCTYPES = {
       html: {
         "5" => "<!DOCTYPE html>",
@@ -255,7 +257,7 @@ module SuperSlim
         classes_compiled = true
         if attributes.all? { _1.name != "class" || _1.is_a?(StaticAttribute) }
           compile_static_classes(attributes)
-        else
+        elsif !compile_conditional_class(attributes)
           compile_class_attribute(attributes.filter_map { attribute_parts(_1) if _1.name == "class" })
         end
       end
@@ -273,6 +275,25 @@ module SuperSlim
       @static << '"' if opened
     end
 
+    # `.card class=("active" if active?)`: both versions of the attribute are known now, only the choice is left.
+    def compile_conditional_class(attributes)
+      *shortcuts, attribute = attributes.select { _1.name == "class" }
+      return unless attribute.is_a?(CodeAttribute) && shortcuts.none?(CodeAttribute)
+      return unless (match = CONDITIONAL_CLASS.match(attribute.code))
+
+      # The formatter turns `class="a"` into `.a` only if both compile to the same Ruby.
+      values = shortcuts.map { attribute_parts(_1) }
+      return unless values.flatten(1).all? { |kind, _| kind == :static }
+
+      _, classes, keyword, condition = match.captures
+      emit_code("#{keyword} #{condition}")
+      compile_class_attribute([*values, [[:static, classes]]])
+      emit_code("else")
+      compile_class_attribute(values)
+      emit_code("end")
+      true
+    end
+
     def runtime_attribute?(attribute)
       attribute.is_a?(Splat) || (attribute.is_a?(CodeAttribute) && HYPHENATED_ATTRIBUTES.include?(attribute.name))
     end
@@ -282,8 +303,15 @@ module SuperSlim
       when BooleanAttribute then emit_boolean_attribute(attribute.name)
       when CodeAttribute then compile_code_attribute(attribute)
       when StaticAttribute then @static << " " << attribute.name << '="' << attribute.value << '"'
-      else emit_attribute(attribute.name, attribute_parts(attribute))
+      when QuotedAttribute then compile_quoted_attribute(attribute)
       end
+    end
+
+    def compile_quoted_attribute(attribute)
+      return emit_attribute(attribute.name, attribute_parts(attribute)) if attribute.text.include?('#{')
+
+      value = attribute.escape ? ERB::Escape.html_escape(attribute.text) : attribute.text
+      @static << " " << attribute.name << '="' << value << '"'
     end
 
     def compile_code_attribute(attribute)

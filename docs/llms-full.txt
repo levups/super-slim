@@ -20,21 +20,21 @@ template renders and again after you edit it in development. Then it runs that c
 makes both cheaper.
 
 `bench/compare.rb` renders the same blog page (24 post cards) with five engines and checks that they all produce
-the same HTML. On the last run (November 2026, Ruby 4.0 with YJIT), SuperSlim compiled the page 11 times faster
-than Slim and rendered it 2.3 times faster, with a quarter of the allocations:
+the same HTML. On the last run (December 2026, Ruby 4.0 with YJIT), SuperSlim compiled the page 10 times faster
+than Slim and rendered it 2.6 times faster, with a fifth of the allocations:
 
 | Engine | Compiles per second | Renders per second | Objects allocated per render |
 |---|---:|---:|---:|
-| SuperSlim 3.9.0 | 15,772 | 73,507 | 111 |
-| Slim 5.2.2 | 1,444 | 31,640 | 480 |
-| Haml 7.5.2 | 1,651 | 44,080 | 471 |
-| Herb 0.11.2 | 6,228 | 20,822 | 830 |
-| Erubi 1.13.1 (ERB) | 58,046 | 73,005 | 115 |
+| SuperSlim 3.13.0 | 15,187 | 79,574 | 99 |
+| Slim 5.2.2 | 1,497 | 30,110 | 480 |
+| Haml 7.5.2 | 1,739 | 43,970 | 471 |
+| Herb 0.11.3 | 6,423 | 20,232 | 830 |
+| Erubi 1.13.1 (ERB) | 57,721 | 76,658 | 115 |
 
-On whole apps, templates compile about five times faster: the 1,251 templates of a production Rails app take 70.5 ms
-instead of 369 ms, and the 6,056 templates from 30 open-source projects that both engines compile take 423 ms
-instead of 2,218 ms. On 18 cores, with YJIT for both, the linter checks all 6,097 templates of those projects 10 times
-faster than slim-lint, and still takes about 11% less CPU time. The
+On whole apps, templates compile about five times faster: the 1,283 templates of a production Rails app take 72.8 ms
+instead of 389 ms, and the 6,056 templates from 30 open-source projects that both engines compile take 423 ms
+instead of 2,249 ms. On 18 cores, with YJIT for both, the linter checks all 6,097 templates of those projects 10 times
+faster than slim-lint, and takes about 9% less CPU time. The
 [benchmarks page](https://levups.github.io/super-slim/benchmarks.html) has the charts and the steps to reproduce them.
 
 ## Installation
@@ -154,6 +154,11 @@ super-slim format            # every .slim file under the current directory (exc
 super-slim format --check    # list the files that would change, and fail if there are any
 super-slim format app/views/posts
 ```
+
+For large directories, `format` and `lint` use up to one worker per core and one per 100 templates.
+On a CI runner with limited memory, set `SUPER_SLIM_JOBS=4` to cap both commands at four workers.
+Use `SUPER_SLIM_JOBS=1` to run in the current process. The limit must be a positive integer.
+It has no effect on `--stdin`.
 
 `fmt` is an alias of `format`. For an editor's unsaved buffer, `super-slim format --stdin PATH` reads the template
 from stdin and writes it formatted to stdout, or unchanged, with the reason on stderr, when the formatter refuses it or the configuration is wrong.
@@ -753,7 +758,7 @@ The agent swaps the engine before the tools, the reverse of the order above: in 
 
 ### If something looks wrong
 
-If a template renders differently on SuperSlim than on Slim with the options of step 2, that is a bug, and we would really like to hear about it. [Open an issue](https://github.com/levups/super-slim/issues/new) with the smallest template that shows it and the HTML each engine renders. The same goes for a formatter change you didn’t expect, a lint rule that gets it wrong, or a step on this page that left you stuck.
+If a template renders differently on SuperSlim than on Slim with the options of step 2, that is a bug, and we would really like to hear about it. One difference is on purpose: only `true` itself renders an attribute without a value, and only `false` and `nil` drop one, so an object that wraps them, such as `SimpleDelegator.new(true)`, renders as text. [Open an issue](https://github.com/levups/super-slim/issues/new) with the smallest template that shows it and the HTML each engine renders. The same goes for a formatter change you didn’t expect, a lint rule that gets it wrong, or a step on this page that left you stuck.
 
 ## SuperSlim Testing
 

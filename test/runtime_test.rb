@@ -38,16 +38,42 @@ class RuntimeTest < Minitest::Test
     assert_raises(SuperSlim::InvalidAttributeNameError) { render("a*attributes", attributes: {"" => "x"}) }
   end
 
+  def test_nested_tags_keep_their_content_and_output_spacing
+    source = "section\n  div: span =<> title\n  br/\n  p\n    b Done"
+    expected = "<section><div> <span>A&amp;B</span> </div><br><p><b>Done</b></p></section>"
+    assert_equal expected, render(source, title: "A&B")
+  end
+
+  def test_an_engine_nested_in_a_tag_keeps_its_content
+    assert_equal "<p><script>alert(1)</script></p>", render("p: javascript: alert(1)")
+  end
+
   def test_a_dynamic_tag_name_cannot_carry_attributes_or_markup
     ["img src=x onerror=alert(1)", "img/src=x/onerror=alert(1)", "<script>", "a\thref=x", "1a"].each do |tag|
       assert_raises(SuperSlim::InvalidTagNameError) { render("*attributes Hello", attributes: {tag:}) }
     end
   end
 
+  def test_literal_attributes_escape_once_with_or_without_a_splat
+    attributes = 'title="A&B" alt==\'a&b\' lang=""'
+    expected = '<p title="A&amp;B" alt="a&b" lang=""></p>'
+    assert_equal expected, render("p #{attributes}")
+    assert_equal expected, render("p #{attributes} *options", options: {})
+    assert_equal '<p title="A&amp;B"></p>', render(%(p title="A&\#{suffix}"), suffix: "B")
+  end
+
   def test_valid_dynamic_tag_names_still_render
     assert_equal "<my-card>Hello</my-card>", render("*attributes Hello", attributes: {tag: "my-card"})
     assert_equal %(<svg:rect aria-label="Close"></svg:rect>), render("*attributes", attributes: {:tag => "svg:rect", "aria-label" => "Close"})
     assert_equal "<div>Hello</div>", render("*attributes Hello", attributes: {tag: ""})
+  end
+
+  def test_attribute_and_tag_output_escaping_and_spacing_are_independent
+    value = "a&b"
+    assert_equal '<p title="a&amp;b">a&amp;b</p>', render("p title=value = value", value:)
+    assert_equal ' <p title="a&b">a&b</p> ', render("p title==value ==<> value", value:)
+    assert_equal '<p title="a&b">a&amp;b</p> ', render('p title=="a&b" => value', value:)
+    assert_equal ' <p title="a&amp;b">a&b</p>', render('p title="a&b" ==< value', value:)
   end
 
   def test_a_falsy_html_safe_option_renders_dynamic_classes_and_splats

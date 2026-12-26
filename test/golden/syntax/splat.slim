@@ -10,3 +10,8 @@ p data=data Data hash
 p aria=aria Aria hash
 p data=nothing Data nil
 p data="plain" Data string
+*{tag: tag_name, class: "empty-loop"}
+  - [].each do |post|
+    p = post
+*{tag: tag_name, class: "closed"} /
+a data=={id: nil, name: "n"} data-id="7" Empty value replaced

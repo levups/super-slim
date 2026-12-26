@@ -4,6 +4,8 @@
 #   bundle exec ruby -Ilib bench/memory.rb path/to/app
 # Keeps the .html.slim templates both engines compile to valid Ruby, defines one method per template as Action View
 # does, then reports the resident memory they add and the size of their bytecode (instruction sequences).
+# With use_html_safe, Slim calls html_safe? on quoted attributes at compile time.
+require "active_support/core_ext/string/output_safety"
 require "objspace"
 require "rbconfig"
 require "tempfile"

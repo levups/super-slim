@@ -55,8 +55,8 @@ function speedups(benchmarks) {
     compile: compile.length ? Math.min(...compile) : null,
     render: superSlim.renders_per_second / slim.renders_per_second,
     renderAllocations: slim.render_allocations / superSlim.render_allocations,
-    // CPU time, not wall time: super-slim spreads over every core, slim-lint uses one, so wall time depends on the machine.
-    lint: slimLint && slimLint.cpu_milliseconds / named(benchmarks.tools.commands, "super-slim lint").cpu_milliseconds
+    // Wall time, what a developer waits for: it depends on the cores super-slim spreads over, so the tile counts them.
+    lint: slimLint && slimLint.milliseconds / named(benchmarks.tools.commands, "super-slim lint").milliseconds
   };
 }
 
@@ -90,10 +90,8 @@ function renderHome(benchmarks) {
     tile(formatRatio(ratio.renderAllocations), "fewer allocations per render", `${named(benchmarks.engines, "SuperSlim").render_allocations} objects instead of ${named(benchmarks.engines, "Slim").render_allocations}`));
   if (ratio.lint) {
     const slimLint = benchmarks.tools.commands.find((command) => command.name.startsWith("slim-lint"));
-    // A percentage, "1.1×" would hide a gap this small; and "more" when super-slim takes more, as it could on more cores.
-    const saved = Math.round((1 - 1 / ratio.lint) * 100);
-    built.push(tile(`${Math.abs(saved)}%`, saved >= 0 ? "less CPU than slim-lint" : "more CPU than slim-lint",
-      `${formatNumber(benchmarks.tools.templates)} templates: ${formatSeconds(named(benchmarks.tools.commands, "super-slim lint").cpu_milliseconds)} of CPU over ${benchmarks.tools.processors} cores, ${formatSeconds(slimLint.cpu_milliseconds)} for slim-lint on one`));
+    built.push(tile(formatRatio(ratio.lint), "faster linting",
+      `${formatNumber(benchmarks.tools.templates)} templates: ${formatSeconds(named(benchmarks.tools.commands, "super-slim lint").milliseconds)} on ${benchmarks.tools.processors} cores, ${formatSeconds(slimLint.milliseconds)} for slim-lint on one`));
   }
   const corpusCount = benchmarks.corpora.length;
   // rake bench writes at most two: the app given in SUPER_SLIM_CORPUS and the open-source one.
