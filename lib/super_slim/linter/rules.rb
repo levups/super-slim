@@ -1450,7 +1450,7 @@ module SuperSlim
 
         def reason_of(document, node, ancestors)
           code = node.code
-          if !Parser.slim_continuation?(code.split("\n"))
+          if code.include?("\n") && !Parser.slim_continuation?(code.split("\n"))
             "code continued after an opening bracket: end each line but the last with a comma"
           elsif (comment_offset = Parser::RubyBrackets.code_comment_offset(code)) &&
               swallows_what_slim_adds?(document, node, ancestors, code, comment_offset)
