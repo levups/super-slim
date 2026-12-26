@@ -55,6 +55,11 @@ class RuboCopTest < Minitest::Test
     assert_equal "p Posts\n= link_to 'Comments', '/'\np by alice\n", File.read(File.join(@directory, "page.html.slim"))
   end
 
+  def test_a_multibyte_character_before_an_embedded_range_does_not_stop_linting
+    template = "ruby x=\": a\né\"\np = foo( 1 )\n"
+    assert_includes rubocop("--format", "simple", template:), "Layout/SpaceInsideParens"
+  end
+
   def test_a_template_super_slim_cannot_parse_has_no_offense
     assert_includes rubocop("--format", "simple", template: "p(\n"), "no offenses detected"
   end

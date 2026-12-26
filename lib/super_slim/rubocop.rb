@@ -65,7 +65,8 @@ module SuperSlim
         parser.call(@source)
         parser.ruby_ranges.flat_map do |kind, first, last|
           # From the start of its first line, so that the indentation of a `ruby:` block is the same on every line.
-          first = character_offset((@source.byterindex("\n", byte_offset(first) - 1) || -1) + 1) if kind == :embedded_ruby
+          # byterindex must start at a character boundary, even for an incomplete template.
+          first = character_offset((@source.byterindex("\n", byte_offset(first - 1)) || -1) + 1) if kind == :embedded_ruby
           fragment = Fragment.new(@source.byteslice(byte_offset(first)...byte_offset(last)), first)
           case kind
           when :text then interpolations(fragment)
