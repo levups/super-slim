@@ -59,8 +59,13 @@ class RuboCopTest < Minitest::Test
   end
 
   def test_autocorrection_of_a_ruby_block_below_a_multiline_attribute
-    template = "ruby x=\": aaaa\n🎬\"\n  a = [1,2]\np = foo( 1 )\n"
-    assert_equal "ruby x=\": aaaa\n🎬\"\n  a = [1, 2]\np = foo(1)\n", autocorrected(template)
+    template = "ruby x=\":\n🎬\"\n  a = [1,2]\np = foo( 1 )\n"
+    assert_equal "ruby x=\":\n🎬\"\n  a = [1, 2]\np = foo(1)\n", autocorrected(template)
+  end
+
+  def test_autocorrection_leaves_alone_a_ruby_block_that_starts_before_a_multiline_attribute_ends
+    template = "ruby x=': sql = <<~SQL\na long title'\n  SELECT count( 1 )\n  SQL\np = foo( 1 )\n"
+    assert_equal template.sub("foo( 1 )", "foo(1)"), autocorrected(template)
   end
 
   def test_autocorrection_leaves_the_text_of_a_multiline_engine_attribute_alone
@@ -68,7 +73,7 @@ class RuboCopTest < Minitest::Test
     assert_equal "ruby x=': a = 1\nfoo( 1 ) # é'\np = bar(2)\n", autocorrected(template)
   end
 
-  def test_a_multibyte_character_before_an_embedded_range_does_not_stop_linting
+  def test_a_multibyte_character_in_a_multiline_engine_attribute_does_not_stop_linting
     template = "ruby x=\": a\né\"\np = foo( 1 )\n"
     assert_includes rubocop("--format", "simple", template:), "Layout/SpaceInsideParens"
   end

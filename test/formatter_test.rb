@@ -18,6 +18,10 @@ class FormatterTest < Minitest::Test
     assert_formats "div\n  |\n    one\n      two\n", "div\n    |\n      one\n        two\n"
   end
 
+  def test_keeps_trailing_spaces_of_engine_text_before_a_multiline_attribute_ends
+    assert_formats "javascript x=\": one()  \nb\"\n  two()\n", "javascript x=\": one()  \nb\"  \n  two()\n"
+  end
+
   def test_shifts_text_blocks_indented_with_tabs
     assert_formats "div\n  p\n    |\n        one\n            two\n", "div\n\tp\n\t\t|\n\t\t\tone\n\t\t\t\ttwo\n"
   end

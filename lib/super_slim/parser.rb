@@ -418,10 +418,12 @@ module SuperSlim
         nodes << Text.new(first_line)
         if @outline
           @outline[lineno].text = true
-          # An engine's attribute can end on a later line, within its own range: only the block below is recorded then.
           if lineno == @lineno
-            first = @line_starts[@lineno] + @line.rstrip.size - first_line.rstrip.size
             last = line_end_offset
+            first = last - first_line.rstrip.size
+          elsif kind == :embedded_ruby
+            # The attribute ended on a later line: the block below is the rest of code RuboCop can't read whole.
+            kind = nil
           end
         end
       end
@@ -470,7 +472,7 @@ module SuperSlim
       end
       if @outline
         rendered_blank_linenos.each { @outline[_1].kind = :blank }
-        record_ruby(kind, first, last) if first
+        record_ruby(kind, first, last) if first && kind
       end
       nodes
     end
