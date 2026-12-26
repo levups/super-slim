@@ -69,7 +69,9 @@ module SuperSlim
 
           visits << [node, ancestors]
           children = children_of(node)
-          frames << [children, 0, ancestors.under(node, line_by_node)] if children
+          next if !children || AST.empty?(children)
+
+          frames << [children, 0, ancestors.under(node, line_by_node)]
         end
         visits
       end
