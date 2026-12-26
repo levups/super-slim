@@ -38,6 +38,7 @@ module SuperSlim
       ESCAPED_INTERPOLATION = /\\#\{/
       UNESCAPED_INTERPOLATION_CODE = /\A\{.*\}\z/m
       TEXT_WITHOUT_INTERPOLATION = /[^#\\]+|./m
+      ENGINE_COLON = /:[ \t]*\z/
 
       def self.call(processed_source)
         new(processed_source).call if processed_source.path&.end_with?(".slim")
@@ -65,11 +66,13 @@ module SuperSlim
         parser.call(@source)
         @byte = @character = 0
         parser.ruby_ranges.flat_map do |kind, first, last|
-          # From the start of its first line, so that the indentation of a `ruby:` block is the same on every line.
+          # From the start of its first line, so that the indentation of a `ruby:` block is the same on every line,
+          # unless the code starts on the line of `ruby:` itself.
           if kind == :embedded_ruby
             # byterindex must start at a character boundary, even for an incomplete template.
             line_start = (@source.byterindex("\n", byte_offset(first - 1)) || -1) + 1
-            first -= @source.byteslice(line_start...byte_offset(first)).size
+            line_head = @source.byteslice(line_start...byte_offset(first))
+            first -= line_head.size unless line_head.match?(ENGINE_COLON)
           end
           fragment = Fragment.new(@source.byteslice(byte_offset(first)...byte_offset(last)), first)
           case kind
