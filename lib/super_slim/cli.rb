@@ -88,7 +88,7 @@ module SuperSlim
       arguments += paths unless stdin_path
 
       @max_processes = nil
-      if !stdin_path && (jobs = @environment["SUPER_SLIM_JOBS"])
+      if STDIN_COMMANDS.include?(command) && !stdin_path && (jobs = @environment["SUPER_SLIM_JOBS"])
         @max_processes = Integer(jobs, 10, exception: false)
         return warn("SUPER_SLIM_JOBS must be a positive integer") || EX_USAGE unless @max_processes&.positive?
       end

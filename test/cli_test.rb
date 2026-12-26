@@ -36,6 +36,14 @@ class CLITest < Minitest::Test
     end
   end
 
+  def test_an_invalid_job_limit_does_not_hide_the_usage
+    [[], ["bogus"]].each do |arguments|
+      expected = run_cli_with_errors(*arguments)
+      assert_includes expected.last, "Usage:"
+      assert_equal expected, run_cli_with_errors(*arguments, environment: {"SUPER_SLIM_JOBS" => "two"})
+    end
+  end
+
   def test_stdin_ignores_the_job_limit
     assert_equal [0, "ul\n  li Home\n"], run_cli("format", "--stdin", "post.slim",
       stdin: "ul\n   li Home\n", environment: {"SUPER_SLIM_JOBS" => "0"})
