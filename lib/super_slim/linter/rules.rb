@@ -39,7 +39,7 @@ module SuperSlim
 
         def applies_to?(path)
           included = options[:include].nil? || Array(options[:include]).any? { File.fnmatch?(_1, path, GLOB_FLAGS) }
-          included && Array(options[:exclude]).none? { File.fnmatch?(_1, path, GLOB_FLAGS) }
+          included && (options[:exclude].nil? || Array(options[:exclude]).none? { File.fnmatch?(_1, path, GLOB_FLAGS) })
         end
 
         private
