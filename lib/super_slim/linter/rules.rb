@@ -1568,6 +1568,8 @@ module SuperSlim
         # Each conditional `-` line, the line after it at its depth, comments skipped, and its sub-lines.
         def each_conditional(document)
           [document.nodes, *document.visits.filter_map { |node,| Document.children_of(node) }].each do |siblings|
+            next unless siblings&.any?(AST::Control)
+
             lines = significant(siblings)
             lines.each_with_index do |node, index|
               yield node, lines[index + 1], significant(node.children) if node.is_a?(AST::Control) && node.code.match?(CONDITIONAL)
