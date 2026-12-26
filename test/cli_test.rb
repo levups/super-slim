@@ -12,6 +12,35 @@ class CLITest < Minitest::Test
   # Enough templates to split them between processes.
   TEMPLATE_COUNT = 250
 
+  def test_one_job_checks_files_without_forking
+    no_fork = TracePoint.new(:c_call) { |event| flunk "Unexpected worker" if event.method_id == :fork }
+    in_templates("ul \n   li Home\n") do
+      [%w[lint .], %w[fmt --check .]].each do |arguments|
+        expected = run_cli_with_errors(*arguments)
+        actual = no_fork.enable { run_cli_with_errors(*arguments, environment: {"SUPER_SLIM_JOBS" => "1"}) }
+        assert_equal expected, actual
+      end
+    end
+  end
+
+  def test_invalid_job_limits_leave_files_untouched
+    Dir.mktmpdir do |dir|
+      path = File.join(dir, "post.slim")
+      File.write(path, "ul\n   li Home\n")
+      ["", "0", "-1", "two", "2.5"].each do |value|
+        status, _, error = run_cli_with_errors("format", path, environment: {"SUPER_SLIM_JOBS" => value})
+        assert_equal SuperSlim::CLI::EX_USAGE, status
+        assert_includes error, "SUPER_SLIM_JOBS"
+        assert_equal "ul\n   li Home\n", File.read(path)
+      end
+    end
+  end
+
+  def test_stdin_ignores_the_job_limit
+    assert_equal [0, "ul\n  li Home\n"], run_cli("format", "--stdin", "post.slim",
+      stdin: "ul\n   li Home\n", environment: {"SUPER_SLIM_JOBS" => "0"})
+  end
+
   def test_lint_reports_offenses_in_template_order_with_its_exit_status
     in_templates("p Hello \n") do
       status, output = run_cli("lint", ".")

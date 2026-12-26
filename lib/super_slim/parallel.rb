@@ -8,8 +8,9 @@ module SuperSlim
   module Parallel
     module_function
 
-    def map(items, minimum_per_process: 100, &block)
+    def map(items, minimum_per_process: 100, max_processes: nil, &block)
       process_count = [Etc.nprocessors, items.size / minimum_per_process].min
+      process_count = [process_count, max_processes].min if max_processes
       return items.map(&block) if process_count < 2 || !Process.respond_to?(:fork)
 
       # Dealt like cards: neighbouring templates, as heavy as each other, would load one process with all of them.
