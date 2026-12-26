@@ -162,19 +162,20 @@ module SuperSlim
       end
 
       def joined(first_line, continuation_lines)
-        return if continuation_lines.any? { _1.strip.empty? }
-
-        continuation_lines.reduce(first_line.rstrip) do |joined, line|
+        joined = first_line.rstrip
+        continuation_lines.each do |line|
           piece = line.strip
-          joined = joined.delete_suffix("\\").rstrip
+          return nil if piece.empty?
+
+          joined.rstrip! if joined.delete_suffix!("\\")
           if piece.match?(CLOSING_BRACKET_AT_START)
-            joined.delete_suffix(",") + piece
-          elsif joined.match?(Parser::OPENING_BRACKET_AT_LINE_END)
-            joined + piece
-          else
-            "#{joined} #{piece}"
+            joined.delete_suffix!(",")
+          elsif !joined.end_with?("(", "[", "{")
+            joined << " "
           end
+          joined << piece
         end
+        joined
       end
 
       # A comment inside code spread by hand comments out the rest of the code once joined.
