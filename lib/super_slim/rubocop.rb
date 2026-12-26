@@ -86,9 +86,10 @@ module SuperSlim
         []
       end
 
-      # `h1 ="Posts"` corrected to `h1 ='Posts'` would start with `='`, Slim's marker for a trailing space.
+      # `h1 ="Posts"` corrected to `h1 ='Posts'` would start with `='`, Slim's marker for a trailing space, which can
+      # also follow `<` and `>`.
       def quote_after_equals?(fragment)
-        fragment.code.match?(/\A["%?]/) && @source.getbyte(byte_offset(fragment.offset) - 1) == "=".ord
+        fragment.code.match?(/\A["%?]/) && "=<>".include?(@source.getbyte(byte_offset(fragment.offset) - 1).chr)
       end
 
       # RuboCop reads the code after `ruby:` as if it started at column 0: it would align the end of a heredoc or

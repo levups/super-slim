@@ -81,7 +81,7 @@ class RuboCopTest < Minitest::Test
   end
 
   def test_autocorrection_writes_no_quote_right_after_an_equals_sign
-    template = "p é\nh1 =\"a\"\nh1 ==\"a\"\nh1 =%q(a)\n"
+    template = "p é\nh1 =\"a\"\nh1 ==\"a\"\nh1 =%q(a)\nh1 =>\"a\"\n"
     assert_equal "#{template}h1 = 'a'\n", autocorrected("#{template}h1 = \"a\"\n")
   end
 
