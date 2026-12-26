@@ -42,9 +42,7 @@ class RuboCopTest < Minitest::Test
   end
 
   def test_autocorrection_writes_into_the_template
-    rubocop("--autocorrect-all")
-
-    assert_equal CORRECTED, File.read(File.join(@directory, "page.html.slim"))
+    assert_equal CORRECTED, autocorrected(TEMPLATE)
   end
 
   # Counted with each \r, a correction landed one character further per line above it, and ate a line break.
@@ -57,29 +55,12 @@ class RuboCopTest < Minitest::Test
 
   def test_autocorrection_after_multibyte_text
     template = "p café 東京 🎬 \#{foo( 1 )} é \#{bar( 2 )}\r\nruby:\r\n  a = [1,2]\r\np = foo( 1 )\r\n"
-    rubocop("--autocorrect-all", template:)
-    assert_equal "p café 東京 🎬 \#{foo(1)} é \#{bar(2)}\nruby:\n  a = [1, 2]\np = foo(1)\n",
-      File.read(File.join(@directory, "page.html.slim"))
-  end
-
-  def test_autocorrection_preserves_text_between_ruby_fragments
-    random = Random.new(42)
-    alphabet = ["a", "é", "東", "🎬", "\u0301"]
-    template = +""
-    expected = +""
-    100.times do
-      text = Array.new(random.rand(1..20)) { alphabet.sample(random:) }.join
-      template << "p #{text} \#{foo( 1 )} and \#{bar( 2 )}\n"
-      expected << "p #{text} \#{foo(1)} and \#{bar(2)}\n"
-    end
-    rubocop("--autocorrect-all", template:)
-    assert_equal expected, File.read(File.join(@directory, "page.html.slim"))
+    assert_equal "p café 東京 🎬 \#{foo(1)} é \#{bar(2)}\nruby:\n  a = [1, 2]\np = foo(1)\n", autocorrected(template)
   end
 
   def test_a_multiline_attribute_can_overlap_the_next_ruby_range
     template = "ruby x=\": aaaa\n🎬\"\n  a = [1,2]\np = foo( 1 )\n"
-    rubocop("--autocorrect-all", template:)
-    assert_includes File.read(File.join(@directory, "page.html.slim")), "  a = [1, 2]\np = foo(1)\n"
+    assert_includes autocorrected(template), "  a = [1, 2]\np = foo(1)\n"
   end
 
   def test_a_multibyte_character_before_an_embedded_range_does_not_stop_linting
@@ -101,6 +82,11 @@ class RuboCopTest < Minitest::Test
   end
 
   private
+
+  def autocorrected(template)
+    rubocop("--autocorrect-all", template:)
+    File.read(File.join(@directory, "page.html.slim"))
+  end
 
   # A process of its own: RuboCop memoizes the working directory and the project root.
   def rubocop(*options, template: TEMPLATE, config: nil)

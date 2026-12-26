@@ -38,8 +38,6 @@ module SuperSlim
       ESCAPED_INTERPOLATION = /\\#\{/
       UNESCAPED_INTERPOLATION_CODE = /\A\{.*\}\z/m
       TEXT_WITHOUT_INTERPOLATION = /[^#\\]+|./m
-      # UTF-8 has been validated by the parser. Only leading bytes are read.
-      WIDTH_BY_BYTE = ([1] * 192 + [2] * 32 + [3] * 16 + [4] * 16).freeze
 
       def self.call(processed_source)
         new(processed_source).call if processed_source.path&.end_with?(".slim")
@@ -67,15 +65,13 @@ module SuperSlim
         parser.call(@source)
         @byte = @character = 0
         parser.ruby_ranges.flat_map do |kind, first, last|
-          start = byte_offset(first)
           # From the start of its first line, so that the indentation of a `ruby:` block is the same on every line.
           if kind == :embedded_ruby
             # byterindex must start at a character boundary, even for an incomplete template.
             line_start = (@source.byterindex("\n", byte_offset(first - 1)) || -1) + 1
-            first -= @source.byteslice(line_start...start).size
-            start = line_start
+            first -= @source.byteslice(line_start...byte_offset(first)).size
           end
-          fragment = Fragment.new(@source.byteslice(start...byte_offset(last)), first)
+          fragment = Fragment.new(@source.byteslice(byte_offset(first)...byte_offset(last)), first)
           case kind
           when :text then interpolations(fragment)
           when :code then without_block_syntax(fragment)
@@ -94,10 +90,12 @@ module SuperSlim
           @byte -= 1
           @character -= 1 unless (@source.getbyte(@byte) & 0xc0) == 0x80
         end
-        while @character < character_offset
-          @byte += WIDTH_BY_BYTE[@source.getbyte(@byte)]
-          @character += 1
-        end
+        return @byte if @character == character_offset
+
+        count = character_offset - @character
+        # At most 4 bytes per character: a slice up to the end of the template would be scanned whole at each call.
+        @byte += @source.byteslice(@byte, count * 4)[0, count].bytesize
+        @character = character_offset
         @byte
       end
 
@@ -110,6 +108,8 @@ module SuperSlim
       end
 
       def interpolations(text)
+        return [] unless text.code.include?('#{')
+
         closing_by_opening = Compiler.closing_braces(text.code)
         scanner = StringScanner.new(text.code)
         fragments = []
