@@ -58,9 +58,14 @@ class RuboCopTest < Minitest::Test
     assert_equal "p café 東京 🎬 \#{foo(1)} é \#{bar(2)}\nruby:\n  a = [1, 2]\np = foo(1)\n", autocorrected(template)
   end
 
-  def test_a_multiline_attribute_can_overlap_the_next_ruby_range
+  def test_autocorrection_of_a_ruby_block_below_a_multiline_attribute
     template = "ruby x=\": aaaa\n🎬\"\n  a = [1,2]\np = foo( 1 )\n"
-    assert_includes autocorrected(template), "  a = [1, 2]\np = foo(1)\n"
+    assert_equal "ruby x=\": aaaa\n🎬\"\n  a = [1, 2]\np = foo(1)\n", autocorrected(template)
+  end
+
+  def test_autocorrection_leaves_the_text_of_a_multiline_engine_attribute_alone
+    template = "ruby x=': a = 1\nfoo( 1 ) # é'\np = bar( 2 )\n"
+    assert_equal "ruby x=': a = 1\nfoo( 1 ) # é'\np = bar(2)\n", autocorrected(template)
   end
 
   def test_a_multibyte_character_before_an_embedded_range_does_not_stop_linting

@@ -399,7 +399,8 @@ module SuperSlim
       @scanner_column += @scanner.charpos - @scanner[3].size - 1 - attributes_source.size
       @scanner.string = attributes_source
       attributes = parse_attributes
-      located Embedded.new(engine, parse_text_block(text, text_indent, (engine == "ruby") ? :embedded_ruby : :text), attributes), lineno
+      children = parse_text_block(text, text_indent, (engine == "ruby") ? :embedded_ruby : :text, lineno:)
+      located Embedded.new(engine, children, attributes), lineno
     end
 
     def skip_comment_block
@@ -409,16 +410,19 @@ module SuperSlim
       end
     end
 
-    def parse_text_block(first_line = nil, text_indent = nil, kind = :text)
+    def parse_text_block(first_line = nil, text_indent = nil, kind = :text, lineno: @lineno)
       nodes = []
       if !first_line || first_line.empty?
         text_indent = nil
       else
         nodes << Text.new(first_line)
         if @outline
-          @outline[@lineno].text = true
-          first = @line_starts[@lineno] + @line.rstrip.size - first_line.rstrip.size
-          last = line_end_offset
+          @outline[lineno].text = true
+          # An engine's attribute can end on a later line, within its own range: only the block below is recorded then.
+          if lineno == @lineno
+            first = @line_starts[@lineno] + @line.rstrip.size - first_line.rstrip.size
+            last = line_end_offset
+          end
         end
       end
 
