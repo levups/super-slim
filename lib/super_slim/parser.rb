@@ -518,25 +518,27 @@ module SuperSlim
       parse_attributes(attributes, outline: true)
 
       siblings = @stacks.last
-      content, block, output_whitespace = parse_tag_content
-      siblings << Static.new(" ") if leading_whitespace
-      siblings << located(Tag.new(tag, attributes, content), tag_lineno)
-      siblings << Static.new(" ") if trailing_whitespace
-      if output_whitespace
-        output_leading_whitespace, output_trailing_whitespace = output_whitespace
-        siblings.insert(-2, Static.new(" ")) if output_leading_whitespace && !leading_whitespace
-        siblings << Static.new(" ") if output_trailing_whitespace && !trailing_whitespace
+      parse_tag_content do |content, block, markers|
+        siblings << Static.new(" ") if leading_whitespace
+        siblings << located(Tag.new(tag, attributes, content), tag_lineno)
+        siblings << Static.new(" ") if trailing_whitespace
+        if markers
+          siblings.insert(-2, Static.new(" ")) if !leading_whitespace && markers.include?("<")
+          siblings << Static.new(" ") if !trailing_whitespace && markers.include?(">")
+        end
+        nest(block) if block
       end
-      nest(block) if block
     end
 
-    # Returns the tag content, the block expecting indented children, and the whitespace an `=<>` output adds.
+    # Yield the content, the block expecting indented children and any output
+    # markers without packing them in a temporary array on every tag.
+    # A second argument keeps Ruby from destructuring the content array.
     def parse_tag_content
       # Not `column`, which counts the spaces stripped from the end of a continuation line.
       output_column = @scanner_column + scanner_charpos if @outline
       if @scanner.skip(NESTED_TAG)
         (@outline[@lineno].nested_tag_columns ||= []) << [output_column, @scanner_column + scanner_charpos] if @outline
-        return [[parse_embedded(@scanner[1], @scanner[2], @scanner.rest)]] if @scanner.skip(ENGINE)
+        return yield [parse_embedded(@scanner[1], @scanner[2], @scanner.rest)], nil if @scanner.skip(ENGINE)
 
         (tag = scan_tag) || syntax_error!("Expected tag")
         content = []
@@ -544,25 +546,24 @@ module SuperSlim
         stack_index = @stacks.size - 1
         parse_tag(tag)
         @stacks.delete_at(stack_index)
-        [content]
+        yield content, nil
       elsif @scanner.skip(TAG_OUTPUT)
         @outline[@lineno].output_column = output_column if @outline
         escape = @scanner[1].nil?
         markers = @scanner[2]
-        output_whitespace = [markers.include?("<"), markers.include?(">")] if markers
         children = []
         lineno = @lineno
-        [[located(Output.new(parse_broken_line, escape, children), lineno)], children, output_whitespace]
+        yield [located(Output.new(parse_broken_line, escape, children), lineno)], children, markers
       elsif @scanner.skip(CLOSED_TAG)
         syntax_error!("Unexpected text after closed tag") unless @scanner.eos?
-        [nil]
+        yield nil, nil
       elsif @scanner.match?(BLANK_REST)
         content = []
-        [content, content]
+        yield content, content
       else
         @scanner.pos += 1 if @scanner.peek_byte == SPACE_BYTE
         text_indent = column
-        [[TextBlock.new(parse_text_block(@scanner.rest, text_indent))]]
+        yield [TextBlock.new(parse_text_block(@scanner.rest, text_indent))], nil
       end
     end
 
