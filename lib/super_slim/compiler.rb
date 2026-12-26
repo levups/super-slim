@@ -303,13 +303,15 @@ module SuperSlim
       when BooleanAttribute then emit_boolean_attribute(attribute.name)
       when CodeAttribute then compile_code_attribute(attribute)
       when StaticAttribute then @static << " " << attribute.name << '="' << attribute.value << '"'
-      when QuotedAttribute
-        if (text = literal_attribute_text(attribute))
-          @static << " " << attribute.name << '="' << text << '"'
-        else
-          emit_attribute(attribute.name, interpolated_attribute_parts(attribute))
-        end
+      when QuotedAttribute then compile_quoted_attribute(attribute)
       end
+    end
+
+    def compile_quoted_attribute(attribute)
+      return emit_attribute(attribute.name, attribute_parts(attribute)) if attribute.text.include?('#{')
+
+      value = attribute.escape ? ERB::Escape.html_escape(attribute.text) : attribute.text
+      @static << " " << attribute.name << '="' << value << '"'
     end
 
     def compile_code_attribute(attribute)
@@ -384,11 +386,6 @@ module SuperSlim
       builder
     end
 
-    def literal_attribute_text(attribute)
-      return if attribute.text.include?('#{')
-      attribute.escape ? ERB::Escape.html_escape(attribute.text) : attribute.text
-    end
-
     def attribute_parts(attribute)
       case attribute
       when StaticAttribute then [[:static, attribute.value]]
@@ -398,17 +395,9 @@ module SuperSlim
         emit_code("#{value} = #{attribute.code}")
         [[:raw, "::SuperSlim::Runtime.class_value(#{value}, #{attribute.escape}, #{@html_safe})"]]
       when QuotedAttribute
-        if (text = literal_attribute_text(attribute))
-          return [[:static, text]]
+        Compiler.interpolation_parts(attribute.text).map do |kind, value, escape|
+          (kind == :static && attribute.escape) ? [:static, ERB::Escape.html_escape(value)] : [kind, value, escape]
         end
-
-        interpolated_attribute_parts(attribute)
-      end
-    end
-
-    def interpolated_attribute_parts(attribute)
-      Compiler.interpolation_parts(attribute.text).map do |kind, value, escape|
-        (kind == :static && attribute.escape) ? [:static, ERB::Escape.html_escape(value)] : [kind, value, escape]
       end
     end
 
