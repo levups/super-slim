@@ -27,6 +27,10 @@ class RuntimeTest < Minitest::Test
     assert_equal expected, render(source, title: "A&B")
   end
 
+  def test_an_engine_nested_in_a_tag_keeps_its_content
+    assert_equal "<p><script>alert(1)</script></p>", render("p: javascript: alert(1)")
+  end
+
   def test_a_dynamic_tag_name_cannot_carry_attributes_or_markup
     ["img src=x onerror=alert(1)", "img/src=x/onerror=alert(1)", "<script>", "a\thref=x", "1a"].each do |tag|
       assert_raises(SuperSlim::InvalidTagNameError) { render("*attributes Hello", attributes: {tag:}) }
