@@ -3,6 +3,8 @@
 # Compiles every .slim file under the given directory with Slim (configured like a Rails app) and SuperSlim,
 # checks SuperSlim's Ruby is valid, and reports compile time and allocations.
 #   ruby -Ilib bench/corpus.rb path/to/app
+# With use_html_safe, Slim calls html_safe? on quoted attributes at compile time.
+require "active_support/core_ext/string/output_safety"
 require "prism"
 require "slim"
 require "super_slim"
